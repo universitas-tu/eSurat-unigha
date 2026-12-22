@@ -27,5 +27,19 @@
     }
   ],
   "id": "/",
-  "description": "Sistem informasi persuratan Universitas Jabal Ghafur."
+  "description": "Sistem Adminitrasi TU-Unigha.",
+  "shortcuts": [
+    {
+      "name": "Portal Pengirim Surat",
+      "short_name": "Kirim Surat",
+      "url": "/user",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
 }
