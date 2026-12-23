@@ -1715,7 +1715,7 @@
         <div class="px-5 sm:px-6 pt-4" style="display:none">
           <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 max-w-md">
             <button type="button" id="tab-surat-terima" onclick="pilihTabSuratSaya('terima')" class="py-2 rounded-lg text-xs font-bold cursor-pointer bg-white text-unigha-900 shadow-sm">Surat Untuk Saya <span id="badge-surat-terima" class="hidden ml-1 px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-extrabold"></span></button>
-            <button type="button" id="tab-surat-kirim" onclick="pilihTabSuratSaya('kirim')" class="py-2 rounded-lg text-xs font-bold cursor-pointer text-slate-500">Surat Terkirim</button>
+            <button type="button" id="tab-surat-kirim" onclick="pilihTabSuratSaya('kirim')" class="py-2 rounded-lg text-xs font-bold cursor-pointer text-slate-500">Surat Keluar</button>
           </div>
         </div>
         <div id="pub-surat-saya-list" class="p-4 sm:p-5 space-y-2.5 overflow-y-auto" style="max-height:440px;"></div>
@@ -1788,6 +1788,7 @@
                 </select></div>
                 </div>
                 <div><label class="block text-xs font-bold text-slate-700 mb-2">Perihal Surat *</label><input type="text" id="pub-perihal" required placeholder="Contoh: Permohonan Kerja Sama / Permohonan Surat Keterangan" class="w-full rounded-xl border border-slate-200 bg-slate-50 focus:bg-white px-3.5 py-3 text-sm focus:ring-2 focus:ring-unigha-500 focus:outline-none" /></div>
+<div><label class="block text-xs font-bold text-slate-600 mb-1">Catatan / Isi Surat</label><textarea id="pub-isi" rows="4" maxlength="2500" class="w-full rounded-xl border border-blue-200 px-3 py-2 text-sm" placeholder="Tulis catatan atau isi surat"></textarea></div>
               </div>
             </div>
             <div>
@@ -5360,7 +5361,8 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
       const pilihan = document.getElementById('pub-tujuan').value;
       const tujuan = pilihan === '__manual' ? document.getElementById('pub-tujuan-manual').value.trim() : pilihan;
       const perihal = document.getElementById('pub-perihal').value.trim();
-      const isi = pj ? `${perihal} (Penanggung jawab: ${pj})` : perihal;
+      const catatan = document.getElementById('pub-isi').value.trim() || perihal;
+      const isi = pj ? `${catatan}\n(Penanggung jawab: ${pj})` : catatan;
 
       const suratMasukBaru = {
         id: nextNoAgenda('Masuk'),
@@ -9204,6 +9206,139 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
           barisAksi('Kembali ke aplikasi', "sedangKeluarApp = false; tutupLembar('modal-selesai-app'); pasangPenjagaKembali()"));
       }, 600);
     }
+</script>
+
+<style>
+.x-bg{position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.6);display:flex;align-items:center;justify-content:center;padding:16px}
+.x-box{background:#fff;color:#0f172a;border-radius:16px;padding:20px;width:100%;max-width:440px;max-height:90vh;overflow:auto;font-size:14px}
+.x-box input{width:100%;border:1px solid #bfdbfe;border-radius:10px;padding:10px;margin:6px 0}
+.x-btn{background:#1e3a8a;color:#fff;border-radius:10px;padding:8px 14px;font-weight:700;font-size:12px;margin:8px 6px 0 0;cursor:pointer}
+.x-link{color:#1d4ed8;font-weight:700;font-size:12px;margin-top:8px;cursor:pointer}
+.x-aktif{border:1px solid #86efac;background:#f0fdf4;border-radius:12px;margin-bottom:6px;padding:4px}
+.x-aktif b{color:#15803d;font-size:11px}.x-aktif b:before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;background:#22c55e;margin:0 6px;animation:xp 1.4s infinite}
+@keyframes xp{50%{box-shadow:0 0 0 5px rgba(34,197,94,.25)}}
+</style>
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const srv = (nama, ...a) => new Promise((ok, no) => google.script.run.withSuccessHandler(ok).withFailureHandler(no)[nama](...a));
+  const gagal = e => showToast(e.message || String(e));
+  function modal(html) {
+    const m = document.createElement('div'); m.className = 'x-bg';
+    m.innerHTML = '<div class="x-box">' + html + '<button type="button" class="x-btn x-tutup">Tutup</button></div>';
+    m.querySelector('.x-tutup').onclick = () => m.remove();
+    document.body.appendChild(m); return m;
+  }
+  const baris = k => [['No. Resi', k.resi], ['Nomor Surat', k.nomor], ['Tanggal Surat', k.tanggalSurat], ['Tanggal Kirim', k.tanggalKirim],
+    ['Perihal', k.perihal], ['Dikirim Oleh', k.oleh], ['Jabatan', k.jabatan]];
+  function ttd(k) {
+    const d = document.createElement('div'), qr = document.createElement('div');
+    d.style.cssText = 'margin-top:12px;font-size:11px;line-height:1.5';
+    new QRCode(qr, { text: unescape(encodeURIComponent(baris(k).map(b => b.join(': ')).join('\n').slice(0, 600))), width: 240, height: 240, correctLevel: QRCode.CorrectLevel.M });
+    const img = new Image(); img.src = qr.querySelector('canvas').toDataURL(); img.width = 110; img.height = 110;
+    d.append('Tanda tangan digital', document.createElement('br'), img);
+    d.insertAdjacentHTML('beforeend', baris(k).map(b => '<div>' + b[0] + ': ' + escapeHtml(b[1]) + '</div>').join(''));
+    return d;
+  }
+
+  // Pratinjau Surat Keluar: barcode tanda tangan
+  const pratinjau = openPreviewModal;
+  openPreviewModal = function (id) {
+    pratinjau(id);
+    if ($('x-ttd')) $('x-ttd').remove();
+    const s = daftarSurat.find(x => x.id === id);
+    if (!s || s.jenis !== 'Keluar' || !currentUser) return;
+    srv('ketSurat', currentUser.token, id).then(k => {
+      if (activePreviewSurat.id !== id || $('x-ttd')) return;
+      const d = ttd(k); d.id = 'x-ttd'; $('prev-pengirim').parentElement.appendChild(d);
+    }).catch(gagal);
+  };
+
+  // Portal: buka surat tersimpan
+  const daftar = renderSuratSaya;
+  renderSuratSaya = function () {
+    daftar();
+    document.querySelectorAll('#pub-surat-saya-list > [data-id]').forEach(el => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'x-btn'; b.textContent = 'Buka surat';
+      b.onkeydown = e => e.stopPropagation();
+      b.onclick = e => {
+        e.stopPropagation(); pubAkun = bacaSesiPengirim();
+        srv('ketSurat', pubAkun.token, el.dataset.id).then(k => {
+          const m = modal('<h3><strong>' + escapeHtml(k.perihal) + '</strong></h3><p style="white-space:pre-line;margin:10px 0">' + escapeHtml(k.isi || k.perihal) + '</p>');
+          m.firstChild.insertBefore(ttd(k), m.querySelector('.x-tutup'));
+        }).catch(gagal);
+      };
+      el.appendChild(b);
+    });
+  };
+
+  // Lupa kata sandi
+  function lupa() {
+    const m = modal('<strong>Perbarui kata sandi</strong><input id="x-id" placeholder="Nama akun atau email"><button type="button" class="x-btn" id="x-minta">Kirim kode</button>' +
+      '<input id="x-kode" inputmode="numeric" placeholder="Kode 6 angka dari email"><input id="x-baru" type="password" placeholder="Kata sandi baru"><input id="x-ulang" type="password" placeholder="Ulangi kata sandi baru"><button type="button" class="x-btn" id="x-simpan">Simpan kata sandi</button><br>');
+    $('x-minta').onclick = () => srv('mintaKodeSandi', $('x-id').value).then(r => showToast(r.message)).catch(gagal);
+    $('x-simpan').onclick = () => {
+      if ($('x-baru').value !== $('x-ulang').value) return showToast('Ulangan kata sandi tidak sama.');
+      srv('gantiSandi', $('x-id').value, $('x-kode').value, $('x-baru').value)
+        .then(r => { showToast(r.message); if (r.status === 'success') m.remove(); }).catch(gagal);
+    };
+  }
+  [$('login-password'), $('pub-masuk-pass')].forEach(inp => {
+    if (!inp) return;
+    const a = document.createElement('button'); a.type = 'button'; a.className = 'x-link'; a.textContent = 'Lupa kata sandi?'; a.onclick = lupa;
+    (inp.parentElement.classList.contains('relative') ? inp.parentElement : inp).after(a);
+  });
+
+  // Profil akun portal
+  function profil() {
+    pubAkun = bacaSesiPengirim(); if (!pubAkun) return;
+    srv('profilPengirim', pubAkun.token).then(p => {
+      const m = modal('<strong>Profil saya</strong><img id="x-foto" alt="" style="width:72px;height:72px;border-radius:50%;object-fit:cover;display:block;margin:8px 0"><p>' + escapeHtml(p.nama) + '<br>' + escapeHtml(p.email) +
+        '</p><input id="x-unit" placeholder="Jabatan / instansi"><input id="x-file" type="file" accept="image/*"><button type="button" class="x-btn" id="x-sv">Simpan profil</button>');
+      let foto = '';
+      $('x-unit').value = p.unit; if (p.foto) $('x-foto').src = p.foto;
+      $('x-file').onchange = async e => {
+        const bmp = await createImageBitmap(e.target.files[0]), c = document.createElement('canvas'), s = Math.min(bmp.width, bmp.height);
+        c.width = c.height = 200;
+        c.getContext('2d').drawImage(bmp, (bmp.width - s) / 2, (bmp.height - s) / 2, s, s, 0, 0, 200, 200);
+        foto = $('x-foto').src = c.toDataURL('image/jpeg', 0.8);
+      };
+      $('x-sv').onclick = () => srv('profilPengirim', pubAkun.token, { unit: $('x-unit').value, foto: foto })
+        .then(() => { showToast('Profil disimpan.'); m.remove(); }).catch(gagal);
+    }).catch(gagal);
+  }
+  if ($('pub-akun-email')) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'x-btn'; b.textContent = 'Profil saya'; b.onclick = profil;
+    $('pub-akun-email').after(b);
+  }
+  const navAsli = pilihNavPublik;
+  pilihNavPublik = function (n) {
+    navAsli(n);
+    if (n === 'profil') setTimeout(() => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'x-btn'; b.textContent = 'Edit profil'; b.onclick = profil;
+      $('pub-profil').appendChild(b);
+    }, 0);
+  };
+
+  // Akun online terlihat aktif
+  const online = barisOnline;
+  barisOnline = a => '<div class="x-aktif">' + online(a) + '<b>Aktif</b></div>';
+
+  // Angka surat/notifikasi belum dibaca pada ikon aplikasi dan judul tab
+  let lama = -1;
+  setInterval(() => {
+    const n = currentUser ? daftarNotif.filter(x => !x.read).length
+      : (bacaSesiPengirim() ? Object.keys(belumDibaca).length : 0);
+    const polos = document.title.replace(/^\(\d+\) /, '');
+    const judul = (n ? '(' + n + ') ' : '') + polos;
+    if (document.title !== judul) document.title = judul;
+    if (n !== lama && navigator.setAppBadge) { (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {}); }
+    lama = n;
+  }, 3000);
+  document.addEventListener('click', () => {
+    if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+  }, { once: true });
+})();
 </script>
 </body>
 </html>
