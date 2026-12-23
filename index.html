@@ -684,7 +684,7 @@
               </div>
 
               <div id="wrapper-isi-surat" class="hidden">
-                <label class="block text-xs font-bold text-slate-700 mb-1.5">Ringkasan Isi Surat *</label>
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">Isi Surat</label>
                 <textarea id="input-isi" rows="4" placeholder="Tuliskan pokok-pokok isi surat untuk kebutuhan arsip dan pratinjau cetak..." class="w-full rounded-xl border border-blue-200 bg-white px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-unigha-500 focus:outline-none"></textarea>
               </div>
 
@@ -2316,6 +2316,7 @@
           <label class="block text-xs font-bold text-slate-700 mb-1.5">Perihal / Judul Surat *</label>
           <input type="text" id="edt-perihal" required class="w-full rounded-xl border border-blue-200 bg-white px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-unigha-500 focus:outline-none" />
         </div>
+<div><label class="block text-xs font-bold text-slate-700 mb-1.5">Isi Surat</label><textarea id="edt-isi" rows="4" maxlength="3000" class="w-full rounded-xl border border-blue-200 px-3 py-2 text-sm"></textarea></div>
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1.5">Berkas Surat <span class="text-slate-500 font-semibold">(opsional &ndash; pilih file baru untuk mengganti)</span></label>
           <p id="edt-berkas-saat-ini" class="text-[11px] text-slate-500 mb-2"></p>
@@ -3833,7 +3834,7 @@
         document.getElementById('label-tujuan').textContent = 'Tujuan / Penerima Surat *';
         if (berkasWrapper) berkasWrapper.classList.remove('hidden');
         setBerkasLabel('Keluar');
-        if (isiWrapper) isiWrapper.classList.add('hidden');
+        if (isiWrapper) isiWrapper.classList.remove('hidden');
         if (isiInput) {
           isiInput.required = false;
           isiInput.value = '';
@@ -3878,7 +3879,7 @@
         document.getElementById('label-tujuan').textContent = 'Pejabat Tujuan di UNIGHA *';
         if (berkasWrapper) berkasWrapper.classList.remove('hidden');
         setBerkasLabel('Masuk');
-        if (isiWrapper) isiWrapper.classList.add('hidden');
+        if (isiWrapper) isiWrapper.classList.remove('hidden');
         if (isiInput) {
           isiInput.required = false;
           isiInput.value = '';
@@ -4073,7 +4074,7 @@
         pengirim: pengirimFinal,
         tujuan: document.getElementById('input-tujuan').value.trim(),
         perihal: perihalVal,
-        isi: isMasuk ? '' : perihalVal,
+        isi: document.getElementById('input-isi').value.trim() || (isMasuk ? '' : perihalVal),
         kontak: '',
         sifat: isMasuk ? document.getElementById('input-sifat-masuk').value : 'Biasa',
         lampiran: uploadedFileMeta.name || '',
@@ -7204,9 +7205,9 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
           data.disposisiKe = dispBaru;
           data.status = dispBaru ? `Didisposisikan ke ${dispBaru}` : 'Menunggu Disposisi';
         }
-      } else {
-        data.isi = perihal;
       }
+      data.isi = document.getElementById('edt-isi').value.trim() || (isMasuk ? '' : perihal);
+      s.isi = data.isi;
       const adaFileBaru = !!editSuratFileMeta.dataUrl;
       if (adaFileBaru) {
         data.lampiran = editSuratFileMeta.name;
@@ -9270,9 +9271,9 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
               </div>
             </div>`;
   // Dua tab: Surat Permohonan (buatan sistem) dan Lampiran Surat
-  function pratinjauSurat(id, awal) {
-    pubAkun = bacaSesiPengirim();
-    srv('ketSurat', pubAkun.token, id).then(k => {
+  function pratinjauSurat(id, awal, token) {
+    token = token || (pubAkun = bacaSesiPengirim()).token;
+    srv('ketSurat', token, id).then(k => {
       const e = v => escapeHtml(v || '-');
       const tgl = k.tanggalSurat ? new Date(k.tanggalSurat + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '-';
       const isi = String(k.isi || k.perihal).replace(/\n?\(Penanggung jawab:[^)]*\)\s*$/, '');
@@ -9297,14 +9298,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
         dimuat = true;
         const p = q('#x-p2');
         if (!k.adaBerkas) { p.textContent = 'Tidak ada lampiran surat.'; return; }
-        p.textContent = 'Menyiapkan berkas...';
-        srv('ambilLampiranSaya', pubAkun.token, id).then(r => {
-          const f = r.status === 'success' && dataUrlToBlobUrl(r.dataUrl);
-          if (!f) { dimuat = false; p.textContent = r.message || 'Berkas tidak dapat ditampilkan.'; return; }
-          p.innerHTML = (f.mime.indexOf('image/') === 0 ? '<img src="' + f.url + '" alt="Lampiran surat" style="max-width:100%">'
-            : f.mime === 'application/pdf' ? '<iframe src="' + f.url + '" title="Lampiran surat" style="width:100%;height:60vh;border:0"></iframe>' : '') +
-            '<a class="x-link" href="' + f.url + '" download="' + e(r.name) + '">Unduh lampiran</a>';
-        }).catch(err => { dimuat = false; p.textContent = err.message || 'Berkas gagal dimuat.'; });
+        muatBerkas(p, token, id);
       };
       tab(awal || 1);
       q('.x-cetak').onclick = () => {
@@ -9358,6 +9352,96 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
     });
   };
 
+  // Lampiran: PDF digambar per halaman agar bisa dibuka di HP
+  let pdfSiap;
+  const pdfjs = () => pdfSiap || (pdfSiap = new Promise((ok, no) => {
+    const s = document.createElement('script'), d = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+    s.src = d + 'pdf.min.js';
+    s.onload = () => { pdfjsLib.GlobalWorkerOptions.workerSrc = d + 'pdf.worker.min.js'; ok(pdfjsLib); };
+    s.onerror = () => { pdfSiap = null; no(new Error('Penampil PDF gagal dimuat.')); };
+    document.head.appendChild(s);
+  }));
+  async function muatBerkas(p, token, id) {
+    p.textContent = 'Menyiapkan berkas...';
+    try {
+      const r = await srv('ambilLampiranSaya', token, id);
+      const drive = r.url ? '<a class="x-btn" style="display:inline-block" target="_blank" rel="noopener" href="' + escapeHtml(r.url) + '">Buka di Drive</a>' : '';
+      if (r.status !== 'success') { p.innerHTML = '<p>' + escapeHtml(r.message || 'Berkas belum tersedia.') + '</p>' + drive; return; }
+      const f = dataUrlToBlobUrl(r.dataUrl);
+      p.innerHTML = drive + '<a class="x-btn" style="display:inline-block" href="' + f.url + '" download="' + escapeHtml(r.name) + '">Unduh</a><div></div>';
+      const isi = p.lastChild;
+      if (f.mime.indexOf('image/') === 0) isi.innerHTML = '<img src="' + f.url + '" alt="Lampiran surat" style="max-width:100%">';
+      else if (f.mime === 'application/pdf') {
+        const lib = await pdfjs();
+        const doc = await lib.getDocument({ data: Uint8Array.from(atob(r.dataUrl.split(',')[1]), c => c.charCodeAt(0)), isEvalSupported: false }).promise;
+        for (let n = 1; n <= Math.min(doc.numPages, 20); n++) {
+          const hal = await doc.getPage(n), v = hal.getViewport({ scale: 1.5 }), c = document.createElement('canvas');
+          c.width = v.width; c.height = v.height; c.style.cssText = 'width:100%;margin-top:8px;border:1px solid #e2e8f0';
+          isi.appendChild(c);
+          await hal.render({ canvasContext: c.getContext('2d'), viewport: v }).promise;
+        }
+      } else isi.textContent = 'Format ini dibuka lewat tombol Buka di Drive atau Unduh.';
+    } catch (e) { p.textContent = e.message || 'Berkas gagal dimuat.'; }
+  }
+  lihatBerkasSaya = function (id) {
+    tandaiTerimaDibaca(id);
+    const m = modal('<strong>Lampiran Surat</strong><div></div>');
+    m.querySelector('.x-box').style.maxWidth = '720px';
+    muatBerkas(m.querySelector('strong').nextSibling, bacaSesiPengirim().token, id);
+  };
+
+  // Operator/Admin: View dan Lampiran pada Surat Masuk
+  const internal = id => currentUser && currentUser.role !== 'User Pimpinan' && daftarSurat.some(s => s.id === id && s.jenis === 'Masuk');
+  const lihatLama = openPreviewModal;
+  openPreviewModal = id => internal(id) ? pratinjauSurat(id, 1, currentUser.token) : lihatLama(id);
+  function tombolLampiran() {
+    document.querySelectorAll('#internal-app-layout button[onclick^="openPreviewModal(\'"]:not([data-x])').forEach(b => {
+      b.dataset.x = 1;
+      const id = b.getAttribute('onclick').split("'")[1];
+      if (!internal(id)) return;
+      const l = document.createElement('button');
+      l.type = 'button'; l.title = 'Lampiran surat'; l.setAttribute('aria-label', 'Lampiran surat');
+      l.className = b.className; l.style.marginLeft = '4px';
+      l.innerHTML = '<i data-lucide="paperclip" style="width:14px;height:14px;display:inline-block"></i>';
+      l.onclick = ev => { ev.stopPropagation(); pratinjauSurat(id, 2, currentUser.token); };
+      b.after(l); refreshIcons();
+    });
+  }
+  new MutationObserver(tombolLampiran).observe($('internal-app-layout'), { childList: true, subtree: true });
+  const editAsli = openEditSurat;
+  openEditSurat = function (id) {
+    editAsli(id);
+    const s = daftarSurat.find(x => x.id === id);
+    $('edt-isi').value = (s && s.isi) || '';
+  };
+
+  // Foto profil di samping nama
+  let fotoSaya = '', fotoUntuk = '';
+  function pasangFoto() {
+    if (!fotoSaya) return;
+    const img = '<img alt="Foto profil" src="' + escapeHtml(fotoSaya) + '" style="width:44px;height:44px;border-radius:50%;object-fit:cover;flex-shrink:0;border:2px solid #fff">';
+    const s = document.querySelector('#pub-sidebar .side-user > span');
+    if (s) { s.innerHTML = img; s.style.overflow = 'hidden'; }
+    const k = document.querySelector('#pub-home-hp > div');
+    if (k && !k.querySelector('img')) {
+      const w = document.createElement('div'); w.innerHTML = k.innerHTML;
+      k.innerHTML = img; k.appendChild(w); k.style.cssText = 'display:flex;gap:12px;align-items:center';
+    }
+  }
+  function ambilFoto() {
+    const a = bacaSesiPengirim();
+    if (!a) return;
+    fotoUntuk = a.token; fotoSaya = '';
+    const s = document.querySelector('#pub-sidebar .side-user > span');
+    if (s) { s.innerHTML = '<i data-lucide="user-round" class="w-5 h-5"></i>'; refreshIcons(); }
+    srv('profilPengirim', a.token).then(p => { if (fotoUntuk === a.token) { fotoSaya = p.foto; pasangFoto(); } }).catch(() => {});
+  }
+  const kontenAsli = bukaKontenPengirim;
+  bukaKontenPengirim = function () { kontenAsli(); ambilFoto(); };
+  const navHp = tandaiNavPublikHp;
+  tandaiNavPublikHp = function (v) { navHp(v); pasangFoto(); };
+  ambilFoto();
+
   // Lupa kata sandi
   function lupa() {
     const m = modal('<strong>Perbarui kata sandi</strong><input id="x-id" placeholder="Nama akun atau email"><button type="button" class="x-btn" id="x-minta">Kirim kode</button>' +
@@ -9390,7 +9474,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
         foto = $('x-foto').src = c.toDataURL('image/jpeg', 0.8);
       };
       $('x-sv').onclick = () => srv('profilPengirim', pubAkun.token, { unit: $('x-unit').value, foto: foto })
-        .then(() => { showToast('Profil disimpan.'); m.remove(); }).catch(gagal);
+        .then(() => { showToast('Profil disimpan.'); m.remove(); ambilFoto(); }).catch(gagal);
     }).catch(gagal);
   }
   if ($('pub-akun-email')) {
@@ -9406,9 +9490,38 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
     }, 0);
   };
 
-  // Akun online terlihat aktif
-  const online = barisOnline;
-  barisOnline = a => '<div class="x-aktif">' + online(a) + '<b>Aktif</b></div>';
+  // Akun online: semua peran tampil, yang aktif di atas
+  barisOnline = a => {
+    const saya = String(a.username).toLowerCase() === String(currentUser.username).toLowerCase();
+    const peran = String(a.role).toLowerCase() === 'pengirim' ? 'Pengguna Bebas' : a.role;
+    const ket = a.online ? 'Aktif sejak ' + jamSingkat(a.sejak) + ', ' + lamaAktif(dataHadir.sekarang - a.sejak)
+      : (a.terakhir ? 'Offline, terakhir ' + jamSingkat(a.terakhir) : 'Offline');
+    return '<div style="display:flex;gap:10px;padding:10px 12px;margin-bottom:6px;border-radius:12px;border:1px solid ' + (a.online ? '#86efac;background:#f0fdf4' : '#e2e8f0') + '">' +
+      '<span style="width:9px;height:9px;border-radius:50%;flex-shrink:0;margin-top:6px;background:' + (a.online ? '#22c55e;animation:xp 1.4s infinite' : '#cbd5e1') + '"></span>' +
+      '<div style="min-width:0"><p style="font-weight:700;font-size:13px">' + escapeHtml(a.nama) + (saya ? ' (Anda)' : '') + '</p>' +
+      '<p style="font-size:12px;color:#64748b">' + escapeHtml(peran) + (a.unit ? ', ' + escapeHtml(a.unit) : '') + '</p>' +
+      '<p style="font-size:12px;font-weight:600;color:' + (a.online ? '#15803d' : '#94a3b8') + '">' + ket + '</p></div></div>';
+  };
+  const daftarAsli = renderOnline;
+  renderOnline = function () {
+    daftarAsli();
+    if (!dataHadir || !currentUser) return;
+    const semua = dataHadir.akun.slice().sort((x, y) => (y.online - x.online) || x.nama.localeCompare(y.nama));
+    const el = $('daftar-online');
+    el.style.maxHeight = '60vh'; el.style.overflowY = 'auto';
+    el.innerHTML = semua.map(barisOnline).join('');
+  };
+  function sinyalPortal(keluar) {
+    const a = bacaSesiPengirim();
+    if (a && !currentUser) return srv('hadirPengirim', a.token, keluar === true).catch(() => {});
+  }
+  setInterval(sinyalPortal, 60000);
+  setTimeout(sinyalPortal, 2000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) sinyalPortal(); });
+  const masukKonten = bukaKontenPengirim;
+  bukaKontenPengirim = function () { masukKonten(); sinyalPortal(); };
+  const hapusSesi = hapusSesiPengirim;
+  hapusSesiPengirim = function () { sinyalPortal(true); hapusSesi(); };
 
   // Angka surat/notifikasi belum dibaca pada ikon aplikasi dan judul tab
   let lama = -1;
@@ -9445,7 +9558,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
 <script>
 // Peringatan bila Code.gs di server belum versi terbaru
 google.script.run.withSuccessHandler(function (r) {
-  if (!r || r.versi !== '2026-12-24') showToast('Code.gs di server masih versi lama. Deploy ulang dengan New version.');
+  if (!r || r.versi !== '2026-12-26') showToast('Code.gs di server masih versi lama. Deploy ulang dengan New version.');
 }).getInfoPublik();
 </script>
 </body>
