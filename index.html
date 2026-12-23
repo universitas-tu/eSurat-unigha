@@ -113,6 +113,16 @@
     .nav-item:hover { background: rgba(255, 255, 255, 0.07); color: #fff; }
     .nav-item.active { background: linear-gradient(90deg, rgba(96, 165, 250, 0.30), rgba(96, 165, 250, 0.06)); color: #fff; font-weight: 600; box-shadow: inset 3px 0 0 #60a5fa; }
     .nav-badge { min-width: 22px; text-align: center; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(255, 255, 255, 0.12); color: #dbeafe; }
+    .tombol-online { align-items: center; gap: 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .tombol-online:not([hidden]) { display: flex; }
+    .tombol-online-sisi { margin: 8px 12px 0; padding: 10px 12px; border-radius: 12px; color: #dbe4f8; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.08); }
+    .tombol-online-sisi:hover { background: rgba(255,255,255,.13); }
+    .titik-online { width: 8px; height: 8px; border-radius: 9999px; background: #22c55e; flex-shrink: 0; }
+    .tombol-online-hp { position: fixed; left: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 36; padding: 8px 12px; gap: 6px; border-radius: 9999px; background: #0c1d45; color: #fff; box-shadow: 0 8px 20px -8px rgba(15,23,42,.5); }
+    body:has(#internal-app-layout.hidden) .tombol-online-hp { display: none; }
+    #modal-online { position: fixed; inset: 0; z-index: 60; background: rgba(15,23,42,.35); }
+    #modal-online[hidden] { display: none; }
+    .panel-online { position: absolute; left: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); width: min(340px, calc(100vw - 24px)); max-height: min(70vh, 520px); display: flex; flex-direction: column; background: #fff; border-radius: 18px; box-shadow: 0 24px 48px -16px rgba(15,23,42,.45); overflow: hidden; }
     .side-user { margin: 12px; padding: 12px; border-radius: 16px; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.08); display: flex; align-items: center; gap: 12px; }
     .hdr-btn { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid #e2e8f0; background: #fff; border-radius: 12px; font-size: 12px; font-weight: 600; color: #1e3a8a; cursor: pointer; transition: all 0.15s; }
     .hdr-btn:hover { background: #f1f5f9; border-color: #cbd5e1; }
@@ -198,6 +208,7 @@
       }
       body { background: #ffffff !important; }
     }
+    @media (min-width:1024px) { .tombol-online-hp:not([hidden]) { display: none; } }
     /* ===== Tampilan HP bergaya aplikasi ===== */
     button svg { pointer-events: none; }
     .hp-nav { display: none; }
@@ -251,6 +262,23 @@
           <button type="submit" class="px-5 py-2 rounded-xl btn-blue-gradient text-white text-xs font-bold cursor-pointer">Simpan &amp; Sinkronkan</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- AKUN ONLINE (Administrator & Operator) -->
+  <button type="button" id="btn-online-hp" class="tombol-online tombol-online-hp no-print" onclick="bukaPanelOnline()" aria-haspopup="dialog" hidden>
+    <span class="titik-online"></span><b class="jumlah-online">0</b><span>online</span>
+  </button>
+  <div id="modal-online" class="no-print" hidden onclick="if (event.target === this) tutupPanelOnline()">
+    <div class="panel-online" role="dialog" aria-modal="true" aria-labelledby="judul-online">
+      <div class="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-100">
+        <div>
+          <h2 id="judul-online" class="font-display font-extrabold text-sm text-blue-950">Akun online</h2>
+          <p id="info-online" class="text-[11px] text-slate-500">Memuat...</p>
+        </div>
+        <button type="button" id="tutup-online" class="text-slate-500 hover:text-slate-800 text-xl leading-none px-2 cursor-pointer" onclick="tutupPanelOnline()" aria-label="Tutup">&times;</button>
+      </div>
+      <div id="daftar-online" class="overflow-y-auto p-2"></div>
     </div>
   </div>
 
@@ -397,6 +425,9 @@
         <button type="button" onclick="switchTab('kelola-akun')" id="nav-kelola-akun" class="nav-item"><span class="l"><i data-lucide="users-round"></i><span>Manajemen Akun</span></span></button>
         </div>
       </nav>
+      <button type="button" id="btn-online-sidebar" class="tombol-online tombol-online-sisi" onclick="bukaPanelOnline()" aria-haspopup="dialog" hidden>
+        <span class="titik-online"></span><span class="flex-1 text-left">Akun online</span><b class="jumlah-online">0</b>
+      </button>
       <div class="side-user">
         <div id="user-avatar" class="w-10 h-10 rounded-full hero-gradient text-white flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden ring-2 ring-white/20">
           <img id="user-photo" src="" alt="Foto Profil" class="w-full h-full object-cover hidden" />
@@ -2865,6 +2896,7 @@
 
       renderAll();
       switchTab(tabAwal());
+      mulaiKehadiran();
       window.scrollTo({ top: 0, behavior: 'smooth' });
       if (showWelcomeToast) showToast(isPimpinan() ? `Selamat datang, ${user.name || user.username}. Berikut tugas disposisi Anda.` : `Selamat datang di Beranda Sistem, ${user.name || user.username}!`);
     }
@@ -2928,6 +2960,111 @@
     // Menu Setting (Tahun Aktif, Link Pengirim) dan Administrasi khusus Administrator
     const TAB_ADMIN = ['setting', 'share', 'kelola-akun'];
 
+    // ===== Akun online: sinyal kehadiran + panel kiri bawah =====
+    const JEDA_HADIR_MS = 60000;
+    let timerHadir = null;
+    let dataHadir = null;
+
+    function bolehLihatOnline() {
+      const r = String((currentUser && currentUser.role) || 'Operator').trim().toLowerCase();
+      return Boolean(currentUser) && (r === 'administrator' || r === 'operator') && hasRealAppsScriptRunner();
+    }
+
+    function aturTombolOnline() {
+      const boleh = bolehLihatOnline();
+      ['btn-online-sidebar', 'btn-online-hp'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.hidden = !boleh;
+      });
+      if (!boleh) tutupPanelOnline();
+    }
+
+    async function kirimHadir() {
+      if (!currentUser || !hasRealAppsScriptRunner()) return;
+      const pemilik = currentUser.username;
+      try {
+        const hasil = await callAppsScript('hadir', bolehLihatOnline());
+        if (!currentUser || currentUser.username !== pemilik) return;
+        if (hasil && hasil.akun) { dataHadir = hasil; renderOnline(); }
+      } catch (e) {
+        const info = document.getElementById('info-online');
+        if (info) info.textContent = 'Gagal memuat. Akan dicoba lagi.';
+      }
+    }
+
+    function mulaiKehadiran() {
+      aturTombolOnline();
+      clearInterval(timerHadir);
+      timerHadir = setInterval(kirimHadir, JEDA_HADIR_MS);
+      kirimHadir();
+    }
+
+    function akhiriKehadiran() {
+      clearInterval(timerHadir);
+      if (currentUser && hasRealAppsScriptRunner()) callAppsScript('keluarHadir').catch(() => {});
+      dataHadir = null;
+      document.getElementById('daftar-online').innerHTML = '';
+      ['btn-online-sidebar', 'btn-online-hp'].forEach(id => { document.getElementById(id).hidden = true; });
+      tutupPanelOnline();
+    }
+
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) kirimHadir(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') tutupPanelOnline(); });
+
+    function bukaPanelOnline() {
+      if (!bolehLihatOnline()) return;
+      document.getElementById('modal-online').hidden = false;
+      document.getElementById('tutup-online').focus();
+      renderOnline();
+      kirimHadir();
+    }
+
+    function tutupPanelOnline() {
+      const m = document.getElementById('modal-online');
+      if (m) m.hidden = true;
+    }
+
+    function lamaAktif(ms) {
+      const menit = Math.max(0, Math.floor(ms / 60000));
+      if (menit < 1) return 'baru saja';
+      const jam = Math.floor(menit / 60);
+      return jam ? `${jam} jam ${menit % 60} mnt` : `${menit} mnt`;
+    }
+
+    function jamSingkat(ms) {
+      return new Date(ms).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function barisOnline(a) {
+      const saya = String(a.username).toLowerCase() === String(currentUser.username).toLowerCase();
+      const ket = a.online
+        ? `Aktif sejak ${jamSingkat(a.sejak)}, ${lamaAktif(dataHadir.sekarang - a.sejak)}`
+        : (a.terakhir ? `Terakhir aktif pukul ${jamSingkat(a.terakhir)}` : 'Belum aktif dalam 6 jam terakhir');
+      return `<div class="flex items-start gap-3 px-2 py-2">
+        <span class="titik-online mt-1.5" style="${a.online ? '' : 'background:#cbd5e1'}"></span>
+        <div class="min-w-0">
+          <p class="text-xs font-bold text-slate-800 break-words">${escapeHtml(a.nama)}${saya ? ' (Anda)' : ''}</p>
+          <p class="text-[11px] text-slate-500 break-words">${escapeHtml(a.role)}${a.unit ? ', ' + escapeHtml(a.unit) : ''}</p>
+          <p class="text-[11px] ${a.online ? 'text-emerald-700 font-semibold' : 'text-slate-400'}">${ket}</p>
+        </div>
+      </div>`;
+    }
+
+    function renderOnline() {
+      if (!dataHadir || !currentUser) return;
+      const aktif = dataHadir.akun.filter(a => a.online).sort((x, y) => x.sejak - y.sejak);
+      const lain = dataHadir.akun.filter(a => !a.online).sort((x, y) => y.terakhir - x.terakhir);
+      document.querySelectorAll('.jumlah-online').forEach(el => { el.textContent = aktif.length; });
+      document.getElementById('info-online').textContent =
+        `${aktif.length} dari ${dataHadir.akun.length} akun, diperbarui ${jamSingkat(dataHadir.sekarang)}`;
+      const wadah = document.getElementById('daftar-online');
+      const terbuka = Boolean(wadah.querySelector('details[open]'));
+      wadah.innerHTML = (aktif.map(barisOnline).join('') || '<p class="text-xs text-slate-500 p-2">Belum ada akun yang online.</p>') +
+        (lain.length ? `<details class="border-t border-slate-100 mt-1"${terbuka ? ' open' : ''}>
+          <summary class="text-xs font-semibold text-slate-600 px-2 py-2 cursor-pointer">Tidak online (${lain.length})</summary>
+          ${lain.map(barisOnline).join('')}</details>` : '');
+    }
+
     function applyRoleAccess() {
       if (currentUser) {
         const akun = daftarAkun.find(u => String(u.username || '').toLowerCase() === String(currentUser.username || '').toLowerCase());
@@ -2937,6 +3074,7 @@
         }
       }
 
+      aturTombolOnline();
       const admin = isAdministrator();
       const pimpinan = isPimpinan();
       // Akun Pimpinan: hanya menu Disposisi; akun lain: semua menu sesuai role
@@ -3296,6 +3434,7 @@
 
     function handleLogoutAccount() {
       document.getElementById('profile-menu-dropdown').classList.add('hidden');
+      akhiriKehadiran();
       currentUser = null;
       persistSessionUser(null, false);
       switchAppMode('login');
