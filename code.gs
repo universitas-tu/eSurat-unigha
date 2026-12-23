@@ -12,7 +12,7 @@ const HTML_TEMPLATE_NAME = 'Index';
 
 // Batas & jenis berkas yang boleh disimpan ke folder Drive
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;       // 8 MB per berkas
-const MAX_INLINE_VIEW_BYTES = 4 * 1024 * 1024;  // batas kirim balik berkas ke browser (fallback tampil)
+const MAX_INLINE_VIEW_BYTES = 8 * 1024 * 1024;  // batas kirim balik berkas ke browser (fallback tampil)
 const UPLOAD_MIME_BY_EXT = {
   pdf: 'application/pdf',
   doc: 'application/msword',
@@ -719,6 +719,16 @@ function daftarAkunPengguna_() {
     .sort((x, y) => x.nama.localeCompare(y.nama));
 }
 
+/** Surat milik akun: kolom Akun_Pengguna (nama akun/email), atau email pengirim yang dicatat di Input_Oleh. */
+function pemilikSurat_(r, sesi) {
+  const kecil = v => String(v || '').trim().toLowerCase();
+  const nama = kecil(sesi.username), email = kecil(sesi.email), akun = kecil(r.Akun_Pengguna);
+  if (akun && (akun === nama || akun === email)) return true;
+  // Surat lama atau nama akun sudah diganti: cocokkan "<email>" di akhir catatan portal
+  const catatan = kecil(r.Input_Oleh);
+  return kecil(r.Jenis) === 'masuk' && catatan.indexOf('pengirim bebas') === 0 && catatan.endsWith('<' + (email || nama) + '>');
+}
+
 function waktuSuratRow_(r) {
   const t = r.Timestamp;
   return t instanceof Date ? Utilities.formatDate(t, TIMEZONE, 'yyyy-MM-dd HH:mm:ss') : String(t || '');
@@ -737,7 +747,7 @@ function suratSayaPengirim(token) {
     return { status: 'error', sesiHabis: true, message: 'Sesi berakhir. Silakan masuk kembali.' };
   }
   const akun = String(sesi.username || '').trim().toLowerCase();
-  const cocok = r => String(r.Akun_Pengguna || '').trim().toLowerCase() === akun;
+  const cocok = r => pemilikSurat_(r, sesi);
   const ss = getDatabaseSpreadsheet_();
 
   // 1) Surat dari UNIGHA untuk akun ini
@@ -806,13 +816,11 @@ function ambilLampiranSaya(token, noAgenda) {
   if (!sesi) return { status: 'error', message: 'Sesi berakhir. Silakan masuk kembali.' };
   const id = String(noAgenda || '').trim().toUpperCase();
   if (!id) return { status: 'error', message: 'No. Agenda tidak valid.' };
-  const akun = String(sesi.username || '').trim().toLowerCase();
   const ss = getDatabaseSpreadsheet_();
   const names = getAllSuratSheetNames_();
   for (let i = 0; i < names.length; i++) {
     const r = readSheetObjects_(ss.getSheetByName(names[i])).find(x =>
-      String(x.No_Agenda || '').trim().toUpperCase() === id &&
-      String(x.Akun_Pengguna || '').trim().toLowerCase() === akun);
+      String(x.No_Agenda || '').trim().toUpperCase() === id && pemilikSurat_(x, sesi));
     if (!r) continue;
     const fileId = extractDriveFileId_(r.Link_Lampiran);
     if (!fileId) return { status: 'error', message: 'Surat ini tidak memiliki berkas.' };
@@ -858,7 +866,7 @@ function cekStatusPublik(kode) {
 function getInfoPublik() {
   return {
     tahunAktif: tahunAktifServer_(),
-    versi: '2026-12-23'
+    versi: '2026-12-24'
   };
 }
 
@@ -3264,10 +3272,10 @@ function ketSurat(token, noAgenda) {
   const sama = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
   let r = null;
   getAllSuratSheetNames_().some(n => (r = readSheetObjects_(ss.getSheetByName(n)).find(x => sama(x.No_Agenda, noAgenda))));
-  if (!r || (sesi.pengirim && !sama(r.Akun_Pengguna, sesi.username))) throw new Error('Surat tidak ditemukan.');
+  if (!r || (sesi.pengirim && !pemilikSurat_(r, sesi))) throw new Error('Surat tidak ditemukan.');
   const users = readSheetObjects_(ss.getSheetByName(SHEET_NAMES.USERS));
   const masuk = sama(r.Jenis, 'Masuk');
-  const akun = users.find(u => masuk ? sama(u.Username, r.Akun_Pengguna)
+  const akun = users.find(u => masuk ? sama(u.Username, r.Akun_Pengguna || sesi.username)
     : (sama(u.Username, r.Input_Oleh) || sama(u.Nama_Lengkap, r.Input_Oleh)));
   return {
     tujuan: String(r.Tujuan_Unit || ''), sifat: String(r.Sifat_Surat || 'Biasa'), adaBerkas: !!extractDriveFileId_(r.Link_Lampiran),
