@@ -63,7 +63,7 @@ const SURAT_HEADERS = [
 ];
 
 // Kolom ini boleh dihapus dari sheet; tidak akan dibuat ulang
-const SURAT_OPTIONAL = ['Kode_Surat', 'Kontak_Pengirim', 'Isi_Ringkas'];
+const SURAT_OPTIONAL = ['Kode_Surat', 'Kontak_Pengirim'];
 
 const DISPOSISI_HEADERS = [
   'No_Agenda', 'Tanggal_Terima', 'Sifat', 'No_Surat', 'Tanggal_Surat',
@@ -157,7 +157,8 @@ function doPost(e) {
     const req = JSON.parse(e.postData.contents);
     // Hanya fungsi berikut yang boleh dipanggil dari luar
     const boleh = { api, authenticateUser, kirimSuratPublik, cekStatusPublik, getInfoPublik,
-      getWebAppUrl, daftarPengirim, masukPengirim, suratSayaPengirim, ambilLampiranSaya };
+      getWebAppUrl, daftarPengirim, masukPengirim, suratSayaPengirim, ambilLampiranSaya,
+      mintaKodeSandi, gantiSandi, ketSurat, profilPengirim };
     if (!Object.prototype.hasOwnProperty.call(boleh, req.rpc)) throw new Error('Perintah tidak dikenali.');
     const hasil = boleh[req.rpc].apply(null, req.args || []);
     out = { ok: true, hasil: hasil === undefined ? null : hasil };
@@ -680,7 +681,7 @@ function kirimSuratPublik(data) {
     jenis: 'Masuk', kodeSurat: '', nomor: amankanTeks_(d.nomor, 100) || '-',
     tanggal: tanggalSurat, tglDiterima: hariIni, unit: 'Portal Publik',
     pengirim: pengirim, kontak: kontakDenganEmail_(d.kontak, akunGoogle.email), tujuan: amankanTeks_(d.tujuan, 100),
-    perihal: perihal, isi: amankanTeks_(d.isi || d.perihal, 1000), sifat: 'Penting',
+    perihal: perihal, isi: amankanTeks_(d.isi || d.perihal, 3000), sifat: 'Penting',
     lampiran: amankanTeks_(d.lampiran, 150), lampiranDataUrl: String(d.lampiranDataUrl || ''),
     status: 'Menunggu Disposisi', inputBy: 'Pengirim Bebas (' + pengirim.replace(/^'/, '') + ') <' + akunGoogle.email + '>',
     akunPengguna: String(sesi.username).trim()   // disimpan ke kolom Q (Akun_Pengguna)
@@ -1009,7 +1010,7 @@ function authenticateUser(username, password) {
   const targetUser = String(username).trim().toLowerCase();
   const found = users.find(u =>
     String(u.Username || '').trim().toLowerCase() === targetUser &&
-    String(u.Password || '') === String(password)
+    cocokPassword_(u.Password, password)
   );
 
   if (!found) {
@@ -3217,4 +3218,76 @@ function setupDatabaseAwal() {
   syncRekapDanaSheet_(ss);
   syncStatistikSheet_(ss);
   Logger.log('Sinkronisasi struktur database, keuangan & statistik E-Surat UNIGHA selesai: ' + ss.getName());
+}
+
+/** ===== Lupa kata sandi: kode 6 angka dikirim ke email akun (berlaku 10 menit) ===== */
+function mintaKodeSandi(id) {
+  const pesan = { status: 'success', message: 'Jika akun terdaftar dan punya email, kode sudah dikirim.' };
+  const kunci = String(id || '').trim().toLowerCase();
+  if (!kunci || !batasiLaju_('minta_' + digestHex_(kunci).slice(0, 20), 3, 600)) return pesan;
+  const akun = cariAkunPengirim_(kunci);
+  const email = akun ? emailAkun_(akun) : '';
+  if (!email) return pesan;
+  const kode = String(parseInt(digestHex_(Utilities.getUuid()).slice(0, 8), 16) % 1000000).padStart(6, '0');
+  CacheService.getScriptCache().put('otp_' + digestHex_(kunci), JSON.stringify({ kode: kode, user: String(akun.Username), coba: 0 }), 600);
+  MailApp.sendEmail(email, 'Kode ubah kata sandi E-Surat UNIGHA', 'Kode Anda: ' + kode + '\nBerlaku 10 menit. Abaikan bila Anda tidak memintanya.');
+  return pesan;
+}
+
+function gantiSandi(id, kode, baru) {
+  return denganKunci_(() => {
+    const cache = CacheService.getScriptCache();
+    const k = 'otp_' + digestHex_(String(id || '').trim().toLowerCase());
+    const salah = { status: 'error', message: 'Kode salah atau kedaluwarsa.' };
+    const d = JSON.parse(cache.get(k) || 'null');
+    if (!d || d.coba >= 5) return salah;
+    if (d.kode !== String(kode || '').trim()) { d.coba++; cache.put(k, JSON.stringify(d), 600); return salah; }
+    const akun = cariAkun_(d.user);
+    const pw = String(baru || '');
+    const pengirim = String(akun.Role).trim().toLowerCase() === 'pengirim';
+    if (/\s/.test(pw) || (pengirim ? pw.length !== 6 : pw.length < 6)) {
+      return { status: 'error', message: pengirim ? 'Kata sandi harus tepat 6 karakter.' : 'Kata sandi minimal 6 karakter, tanpa spasi.' };
+    }
+    const sheet = getDatabaseSpreadsheet_().getSheetByName(SHEET_NAMES.USERS);
+    sheet.getRange(findUserRow_(sheet, d.user), 2).setValue(hashPassword_(pw, Utilities.getUuid().replace(/-/g, '')));
+    cache.remove(k);
+    return { status: 'success', message: 'Kata sandi diperbarui. Silakan masuk.' };
+  });
+}
+
+/** Keterangan surat untuk pratinjau dan barcode. Akun pengirim hanya bisa membuka suratnya sendiri. */
+function ketSurat(token, noAgenda) {
+  const sesi = cekSesi_(token);
+  if (!sesi) throw new Error('Sesi berakhir. Silakan masuk kembali.');
+  const ss = getDatabaseSpreadsheet_();
+  const sama = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+  let r = null;
+  getAllSuratSheetNames_().some(n => (r = readSheetObjects_(ss.getSheetByName(n)).find(x => sama(x.No_Agenda, noAgenda))));
+  if (!r || (sesi.pengirim && !sama(r.Akun_Pengguna, sesi.username))) throw new Error('Surat tidak ditemukan.');
+  const users = readSheetObjects_(ss.getSheetByName(SHEET_NAMES.USERS));
+  const masuk = sama(r.Jenis, 'Masuk');
+  const akun = users.find(u => masuk ? sama(u.Username, r.Akun_Pengguna)
+    : (sama(u.Username, r.Input_Oleh) || sama(u.Nama_Lengkap, r.Input_Oleh)));
+  return {
+    resi: String(r.No_Agenda), nomor: String(r.Nomor_Surat || '-'),
+    tanggalSurat: formatDateISO_(r.Tanggal), tanggalKirim: String(waktuSuratRow_(r) || formatDateISO_(r.Tanggal_Diterima)).slice(0, 10),
+    perihal: String(r.Perihal || ''), isi: String(r.Isi_Ringkas || ''),
+    oleh: String((akun && akun.Nama_Lengkap) || r.Pengirim || '-'),
+    jabatan: String((akun && akun.Jabatan_Unit) || '-')
+  };
+}
+
+/** Profil akun di portal: baca, atau simpan jabatan/instansi dan foto. */
+function profilPengirim(token, data) {
+  const sesi = cekSesi_(token);
+  if (!sesi) throw new Error('Sesi berakhir. Silakan masuk kembali.');
+  const sheet = getDatabaseSpreadsheet_().getSheetByName(SHEET_NAMES.USERS);
+  const baris = findUserRow_(sheet, sesi.username);
+  if (data) {
+    if (data.unit) sheet.getRange(baris, 4).setValue(amankanTeks_(data.unit, 120));
+    if (data.foto) saveFotoUser_(sesi.username, sesi.username, data.foto);
+    SpreadsheetApp.flush();
+  }
+  const a = cariAkun_(sesi.username);
+  return { nama: String(a.Nama_Lengkap), unit: String(a.Jabatan_Unit), email: sesi.email, foto: String(a.Foto || '') };
 }
