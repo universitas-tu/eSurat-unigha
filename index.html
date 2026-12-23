@@ -9453,7 +9453,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
         .then(r => { showToast(r.message); if (r.status === 'success') m.remove(); }).catch(gagal);
     };
   }
-  [$('login-password'), $('pub-masuk-pass')].forEach(inp => {
+  [$('pub-masuk-pass')].forEach(inp => {
     if (!inp) return;
     const a = document.createElement('button'); a.type = 'button'; a.className = 'x-link'; a.textContent = 'Lupa kata sandi?'; a.onclick = lupa;
     (inp.parentElement.classList.contains('relative') ? inp.parentElement : inp).after(a);
