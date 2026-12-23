@@ -9255,28 +9255,67 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
   };
 
   // Portal: panah membuka pilihan dokumen
+  const KOP = `<div class="kop-unigha-surat-keluar" style="width: 100%; border-bottom: 3px solid #000000; padding-bottom: 6px; margin-bottom: 14px; display: flex; align-items: center; gap: 12px; background: #ffffff; color: #000000; box-sizing: border-box;">
+              <img src="https://lh3.googleusercontent.com/d/1xr-sbu_5oqIVrBTiljpRSW-z3OZMTgEr" onerror="this.onerror=null;this.src='https://kkn.unigha.ac.id/wp-content/uploads/sites/3/2021/05/cropped-cropped-cropped-cropped-unigha-150x150-1-1-1.png';" alt="Logo UNIGHA" style="width: 78px; height: 78px; object-fit: contain; flex-shrink: 0; background: #ffffff;" />
+              <div style="flex: 1; text-align: center; line-height: 1.25;">
+                <div style="font-family: 'Times New Roman', Times, serif; font-size: 13px; font-weight: 500; letter-spacing: 0.4px; text-transform: uppercase; color: #000000;">YAYASAN PEMBANGUNAN KAMPUS JABAL GHAFUR</div>
+                <div style="font-family: 'Times New Roman', Times, serif; font-size: 24px; font-weight: 700; letter-spacing: 0.3px; text-transform: uppercase; color: #000000; margin: 1px 0;">UNIVERSITAS JABAL GHAFUR</div>
+                <div style="font-family: 'Times New Roman', Times, serif; font-size: 13px; font-weight: 700; text-transform: uppercase; color: #000000; margin-bottom: 3px;">GLE GAPUI - SIGLI</div>
+                <div style="font-family: Tahoma, Geneva, sans-serif; font-size: 10.5px; font-weight: 400; color: #000000;">
+                  <span style="font-weight: 700;">Alamat :</span> Jalan Gle Gapui, Sigli, Kabupaten Pidie, Provinsi Aceh. Kode Pos 24171 &ndash; <span style="font-weight: 700;">Email :</span> <span style="color: #0000ff; text-decoration: underline;">unigha@unigha.ac.id</span>
+                </div>
+                <div style="font-family: Tahoma, Geneva, sans-serif; font-size: 10.5px; font-weight: 400; color: #000000;">
+                  <span style="font-weight: 700;">Website :</span> <span style="color: #0000ff; text-decoration: underline;">www.unigha.ac.id</span>
+                </div>
+              </div>
+            </div>`;
+  // Dua tab: Surat Permohonan (buatan sistem) dan Lampiran Surat
   function pratinjauSurat(id) {
     pubAkun = bacaSesiPengirim();
     srv('ketSurat', pubAkun.token, id).then(k => {
-      const tgl = t => t ? formatTglBulan(t) : '-', e = v => escapeHtml(v || '-');
+      const e = v => escapeHtml(v || '-');
+      const tgl = k.tanggalSurat ? new Date(k.tanggalSurat + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '-';
       const isi = String(k.isi || k.perihal).replace(/\n?\(Penanggung jawab:[^)]*\)\s*$/, '');
-      const m = modal('<div class="x-surat"><p style="text-align:right">' + e(tgl(k.tanggalSurat)) + '</p>' +
-        '<p>Nomor: ' + e(k.nomor) + '<br>Sifat: ' + e(k.sifat) + '<br>Lampiran: ' + (k.adaBerkas ? '1 berkas' : '-') + '<br>Perihal: <b>' + e(k.perihal) + '</b></p>' +
-        '<p>Kepada Yth.<br>' + e(k.tujuan) + '<br>Universitas Jabal Ghafur<br>di Tempat</p><p>Dengan hormat,</p>' +
-        '<p style="white-space:pre-line;text-align:justify">' + e(isi) + '</p>' +
-        '<p>Demikian surat ini disampaikan, atas perhatiannya diucapkan terima kasih.</p>' +
-        '<div style="margin-left:auto;width:max-content;max-width:100%;text-align:center"><p>Hormat kami,</p><div class="x-qr"></div><p><b><u>' + e(k.oleh) + '</u></b><br>' + e(k.jabatan) + '</p></div>' +
-        '<div style="border-top:1px solid #94a3b8;font:11px/1.5 sans-serif;padding-top:6px"><b>Keterangan Surat</b><br>' +
-        baris(k).concat([['Ditujukan Kepada', k.tujuan]]).map(b => b[0] + ': ' + e(b[1])).join('<br>') + '</div></div>' +
-        '<button type="button" class="x-btn x-cetak">Cetak / Simpan PDF</button>');
-      m.querySelector('.x-qr').appendChild(ttd(k).querySelector('img'));
-      m.querySelector('.x-qr img').style.margin = 'auto';
-      m.querySelector('.x-box').style.maxWidth = '640px';
-      m.querySelector('.x-cetak').onclick = () => {
+      const br = (a, b) => '<tr><td style="width:90px">' + a + '</td><td style="width:14px">:</td><td>' + b + '</td></tr>';
+      const m = modal('<button type="button" class="x-btn" id="x-t1">Surat Permohonan</button><button type="button" class="x-btn" id="x-t2">Lampiran Surat</button>' +
+        '<div id="x-p1"><div class="x-surat" style="padding-top:12px">' + KOP +
+        '<table style="margin-top:14px">' + br('Nomor', e(k.nomor)) + br('Lampiran', k.adaBerkas ? '1 berkas' : '-') + br('Hal', '<b>' + e(k.perihal) + '</b>') + '</table>' +
+        '<p style="margin:16px 0">Kepada Yth.<br><b>' + e(k.tujuan) + '</b><br>di - Tempat</p><p>Dengan hormat,</p>' +
+        '<p style="white-space:pre-line;text-align:justify;margin:14px 0">' + e(isi) + '</p>' +
+        '<p>Demikian surat ini disampaikan, atas perhatian dan kerja samanya diucapkan terima kasih.</p>' +
+        '<div style="margin:24px 0 0 auto;width:max-content;max-width:100%">Sigli, ' + tgl + '<br><b>' + e(k.jabatan) + ',</b><div class="x-qr" style="margin:6px 0"></div><b><u>' + e(k.oleh) + '</u></b></div></div>' +
+        '<button type="button" class="x-btn x-cetak">Cetak / Simpan PDF</button></div>' +
+        '<div id="x-p2" style="display:none;padding-top:12px"></div>');
+      const q = s => m.querySelector(s);
+      q('.x-box').style.maxWidth = '720px';
+      q('.x-qr').appendChild(ttd(k).querySelector('img'));
+      let dimuat = false;
+      const tab = n => {
+        q('#x-p1').style.display = n === 1 ? '' : 'none';
+        q('#x-p2').style.display = n === 2 ? '' : 'none';
+        q('#x-t1').style.opacity = n === 1 ? 1 : .45;
+        q('#x-t2').style.opacity = n === 2 ? 1 : .45;
+        if (n !== 2 || dimuat) return;
+        dimuat = true;
+        const p = q('#x-p2');
+        if (!k.adaBerkas) { p.textContent = 'Tidak ada lampiran surat.'; return; }
+        p.textContent = 'Menyiapkan berkas...';
+        srv('ambilLampiranSaya', pubAkun.token, id).then(r => {
+          const f = r.status === 'success' && dataUrlToBlobUrl(r.dataUrl);
+          if (!f) { dimuat = false; p.textContent = r.message || 'Berkas tidak dapat ditampilkan.'; return; }
+          p.innerHTML = (f.mime.indexOf('image/') === 0 ? '<img src="' + f.url + '" alt="Lampiran surat" style="max-width:100%">'
+            : f.mime === 'application/pdf' ? '<iframe src="' + f.url + '" title="Lampiran surat" style="width:100%;height:60vh;border:0"></iframe>' : '') +
+            '<a class="x-link" href="' + f.url + '" download="' + e(r.name) + '">Unduh lampiran</a>';
+        }).catch(err => { dimuat = false; p.textContent = err.message || 'Berkas gagal dimuat.'; });
+      };
+      q('#x-t1').onclick = () => tab(1);
+      q('#x-t2').onclick = () => tab(2);
+      tab(1);
+      q('.x-cetak').onclick = () => {
         const w = window.open('', '_blank');
         if (!w) return showToast('Izinkan pop-up untuk mencetak.');
-        w.document.write('<title>Permohonan Surat</title><body style="font:12pt \'Times New Roman\',serif;margin:2cm">' + m.querySelector('.x-surat').innerHTML + '</body>');
-        w.document.close(); setTimeout(() => w.print(), 300);
+        w.document.write('<title>Surat Permohonan</title><body style="font:12pt Tahoma,sans-serif;margin:1.5cm">' + q('.x-surat').innerHTML + '</body>');
+        w.document.close(); setTimeout(() => w.print(), 800);
       };
     }).catch(gagal);
   }
@@ -9293,6 +9332,13 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
   renderSuratSaya = function () {
     daftar();
     document.querySelectorAll('#pub-surat-saya-list > [data-id]').forEach(el => {
+      if (tabSuratSaya === 'kirim') {
+        const panahLama = el.querySelector('.lucide-chevron-right, [data-lucide="chevron-right"]');
+        if (panahLama) panahLama.remove();
+        const view = el.querySelector('button[data-id]');
+        if (view) view.onclick = ev => { ev.stopPropagation(); pratinjauSurat(el.dataset.id); };
+        return;
+      }
       const b = document.createElement('button');
       b.type = 'button'; b.title = 'Opsi dokumen'; b.setAttribute('aria-label', 'Opsi dokumen');
       b.style.cssText = 'padding:8px 12px;cursor:pointer;flex-shrink:0;font-size:20px';
