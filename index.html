@@ -2983,7 +2983,11 @@
         if (hasil && hasil.akun) { dataHadir = hasil; renderOnline(); }
       } catch (e) {
         const info = document.getElementById('info-online');
-        if (info) info.textContent = 'Gagal memuat. Akan dicoba lagi.';
+        const pesan = String((e && e.message) || e);
+        console.error('Akun online:', e);
+        if (info) info.textContent = pesan.includes('Perintah tidak dikenali')
+          ? 'Server belum diperbarui. Pasang Code.gs terbaru, lalu deploy versi baru.'
+          : 'Gagal memuat: ' + pesan;
       }
     }
 
