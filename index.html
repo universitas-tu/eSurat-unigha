@@ -198,6 +198,32 @@
       }
       body { background: #ffffff !important; }
     }
+    /* ===== Tampilan HP bergaya aplikasi ===== */
+    button svg { pointer-events: none; }
+    .hp-nav { display: none; }
+    .hp-kartu { background:#fff; border:1px solid #e6ebf4; border-radius:18px; padding:16px; box-shadow:0 8px 24px -16px rgba(15,23,42,.25); }
+    .hp-judul { font-family:'Plus Jakarta Sans',sans-serif; font-weight:800; font-size:16px; color:#172554; }
+    .hp-layanan { display:flex; align-items:center; gap:14px; width:100%; text-align:left; cursor:pointer; }
+    .hp-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px 6px; }
+    .hp-menu { display:flex; flex-direction:column; align-items:center; gap:6px; font-size:11px; line-height:1.25; text-align:center; color:#334155; cursor:pointer; }
+    .hp-ikon { width:50px; height:50px; border-radius:16px; background:#eff6ff; color:#1d4ed8; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+    .hp-ikon svg { width:23px; height:23px; }
+    @media (max-width:1023px) {
+      #sidebar, #sidebar-overlay, #pub-sidebar, header .lg\:hidden.hdr-btn, #profile-menu-container > button, #badge-tahun { display:none !important; }
+      #tab-dashboard > :not(#home-hp) { display:none !important; }
+      #internal-app-layout main > div, #pub-konten { padding-bottom: calc(96px + env(safe-area-inset-bottom)) !important; }
+      .hp-nav { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); position:fixed; left:0; right:0; bottom:0; z-index:35; background:#fff; border-top:1px solid #e2e8f0; border-radius:20px 20px 0 0; box-shadow:0 -8px 24px -12px rgba(15,23,42,.2); padding:8px 4px calc(8px + env(safe-area-inset-bottom)); }
+      .hp-nav button { display:flex; flex-direction:column; align-items:center; gap:3px; font-size:10.5px; font-weight:600; color:#94a3b8; cursor:pointer; }
+      .hp-nav button svg { width:23px; height:23px; }
+      .hp-nav button.active { color:#1d4ed8; }
+      .hidden .hp-nav { display:none; }
+      #toast-container { bottom:96px; left:16px; right:16px; width:auto; }
+      #pub-konten[data-view="beranda"] > #pub-main > #pub-col-form,
+      #pub-konten[data-view="beranda"] > #pub-main > #pub-col-kiri,
+      #pub-konten:not([data-view="beranda"]) #pub-home-hp,
+      #pub-konten[data-view="kirim"] #pub-col-kiri { display:none !important; }
+      #pub-profil, #pub-home-hp { min-width:0; }
+    }
   </style>
 </head>
 <body class="bg-slate-50 antialiased selection:bg-unigha-100 selection:text-unigha-900">
@@ -351,6 +377,7 @@
         <button type="button" onclick="switchTab('dashboard')" id="nav-dashboard" class="nav-item active"><span class="l"><i data-lucide="layout-dashboard"></i><span>Beranda Sistem</span></span></button>
         <p class="nav-label">Persuratan</p>
         <button type="button" onclick="switchTab('registrasi')" id="nav-registrasi" class="nav-item"><span class="l"><i data-lucide="file-plus-2"></i><span>Pendataan Surat Baru</span></span></button>
+        <button type="button" onclick="switchTab('surat-saya')" id="nav-surat-saya" class="nav-item"><span class="l"><i data-lucide="mails"></i><span>Kotak Surat Saya</span></span><span id="badge-saya" class="nav-badge">0</span></button>
         <button type="button" onclick="switchTab('surat-masuk')" id="nav-surat-masuk" class="nav-item"><span class="l"><i data-lucide="inbox"></i><span>Data Surat Masuk</span></span><span id="badge-masuk" class="nav-badge">0</span></button>
         <button type="button" onclick="switchTab('surat-keluar')" id="nav-surat-keluar" class="nav-item"><span class="l"><i data-lucide="send"></i><span>Data Surat Keluar</span></span><span id="badge-keluar" class="nav-badge">0</span></button>
         <button type="button" onclick="switchTab('disposisi')" id="nav-disposisi" class="nav-item"><span class="l"><i data-lucide="git-fork"></i><span>Lembar Disposisi</span></span><span id="badge-disposisi" class="nav-badge">0</span></button>
@@ -398,9 +425,7 @@
           <button type="button" onclick="syncFromServerManual()" class="hdr-btn" title="Sinkronkan Data dengan Google Sheets">
             <i data-lucide="refresh-cw" class="w-4 h-4"></i><span class="hidden xl:inline">Sinkron</span>
           </button>
-          <button type="button" onclick="bukaPagePengirim()" class="hdr-btn hdr-primary" title="Buka halaman terbuka untuk pengirim surat eksternal/mahasiswa">
-            <i data-lucide="globe" class="w-4 h-4"></i><span class="hidden md:inline">Page Pengirim Bebas</span>
-          </button>
+          
           <div class="relative" id="notif-container">
             <button type="button" onclick="toggleNotifDropdown()" class="hdr-btn !p-2.5 relative" title="Notifikasi">
               <i data-lucide="bell" class="w-4 h-4"></i>
@@ -436,6 +461,7 @@
 
         <!-- TAB 1: BERANDA SISTEM -->
         <section id="tab-dashboard" class="tab-content space-y-6">
+          <div id="home-hp" class="lg:hidden space-y-4"></div>
           <div class="relative overflow-hidden rounded-2xl hero-gradient p-6 sm:p-8 text-white shadow-lg shadow-blue-900/15">
             <div class="relative z-10 max-w-2xl">
               <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 text-sky-100 text-xs font-semibold mb-3 border border-white/15 backdrop-blur-sm">
@@ -618,10 +644,10 @@
 
               <div id="wrapper-akun-pengguna">
                 <label id="label-akun-pengguna" class="block text-xs font-bold text-slate-700 mb-1.5">Kirim ke Akun Pengguna Terdaftar <span class="text-unigha-700 font-semibold">(opsional)</span></label>
-                <select id="input-akun-pengguna" class="w-full rounded-xl border border-blue-200 bg-white px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-unigha-500 focus:outline-none">
+                <select id="input-akun-pengguna" onchange="isiTujuanDariAkun()" class="w-full rounded-xl border border-blue-200 bg-white px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-unigha-500 focus:outline-none">
                   <option value="">&mdash; Tidak dikaitkan dengan akun pengguna &mdash;</option>
                 </select>
-                <p id="hint-akun-pengguna" class="text-[11px] text-slate-500 mt-1">Surat akan muncul di halaman akun tersebut (Page Pengiriman Bebas) disertai notifikasi suara.</p>
+                <p id="hint-akun-pengguna" class="text-[11px] text-slate-500 mt-1">Surat akan muncul di akun tersebut (Kotak Surat Saya, atau halaman Pengirim Bebas) disertai notifikasi suara.</p>
               </div>
 
               <div>
@@ -638,10 +664,10 @@
                 <label id="label-berkas-scan" class="block text-xs font-bold text-slate-700 mb-1.5">Upload Surat Keluar <span class="text-unigha-700 font-semibold">(Scan/PDF surat yang sudah ditandatangani &ndash; opsional)</span></label>
                 <div class="flex flex-wrap items-center gap-3">
                   <input type="file" id="input-file-upload" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" onchange="handleFileUploadChange(event)" class="hidden" />
-                  <button type="button" onclick="document.getElementById('input-file-upload').click()" class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs flex items-center gap-2 transition-colors cursor-pointer shrink-0">
-                    <i data-lucide="upload" class="w-4 h-4"></i>
-                    <span>Upload File</span>
-                  </button>
+                  <div class="grid grid-cols-2 gap-2.5 w-full sm:w-auto">
+                    <button type="button" onclick="document.getElementById('input-file-upload').click()" class="px-4 py-2.5 rounded-xl border border-blue-200 hover:bg-blue-50 text-unigha-900 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"><i data-lucide="folder-up" class="w-4 h-4"></i> Pilih File</button>
+                    <button type="button" onclick="bukaKameraScan('int')" class="px-4 py-2.5 rounded-xl btn-blue-gradient text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"><i data-lucide="camera" class="w-4 h-4"></i> Foto / Scan Surat</button>
+                  </div>
                   <span id="uploaded-file-name" class="text-xs text-slate-500 truncate flex-1">Belum ada file dipilih (PDF, DOC, JPG/PNG, maks. 2 MB)</span>
                   <button type="button" id="btn-clear-file" onclick="clearUploadedFile()" class="hidden text-xs font-semibold text-rose-600 hover:underline cursor-pointer">Hapus</button>
                 </div>
@@ -656,6 +682,15 @@
               </div>
             </form>
           </div>
+        </section>
+
+        <!-- TAB: KOTAK SURAT ANTAR AKUN INTERNAL -->
+        <section id="tab-surat-saya" class="tab-content hidden space-y-4">
+          <div class="seg">
+            <button type="button" id="kotak-terima" onclick="pilihKotak('terima')" class="seg-btn active">Untuk Saya</button>
+            <button type="button" id="kotak-kirim" onclick="pilihKotak('kirim')" class="seg-btn">Saya Kirim</button>
+          </div>
+          <div id="kotak-list" class="space-y-3"></div>
         </section>
 
         <!-- TAB 3: BUAT SURAT KE WORD -->
@@ -996,7 +1031,7 @@
             <h3 class="font-display font-bold text-xl text-unigha-950">Link Page Pengirim Bebas</h3>
 <p class="text-xs text-slate-500">Bagikan link atau QR ini kepada unit lain atau pihak luar untuk mengirim surat.</p>
 <input id="share-link" readonly class="w-full rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs" />
-<div class="flex flex-wrap gap-2"><button type="button" onclick="copyPublicLink()" class="px-4 py-2 rounded-xl btn-blue-gradient text-white text-xs font-bold cursor-pointer">Salin Link</button><button type="button" onclick="bagikanLink('wa')" class="px-4 py-2 rounded-xl bg-white border border-blue-200 text-unigha-900 text-xs font-bold cursor-pointer">WhatsApp</button><button type="button" onclick="bagikanLink('email')" class="px-4 py-2 rounded-xl bg-white border border-blue-200 text-unigha-900 text-xs font-bold cursor-pointer">Email</button><button type="button" onclick="bagikanLink('buka')" class="px-4 py-2 rounded-xl bg-white border border-blue-200 text-unigha-900 text-xs font-bold cursor-pointer">Buka Halaman</button></div>
+<div class="flex flex-wrap gap-2"><button type="button" onclick="copyPublicLink()" class="px-4 py-2 rounded-xl btn-blue-gradient text-white text-xs font-bold cursor-pointer">Salin Link</button><button type="button" onclick="bagikanLink('wa')" class="px-4 py-2 rounded-xl bg-white border border-blue-200 text-unigha-900 text-xs font-bold cursor-pointer">WhatsApp</button><button type="button" onclick="bagikanLink('email')" class="px-4 py-2 rounded-xl bg-white border border-blue-200 text-unigha-900 text-xs font-bold cursor-pointer">Email</button></div>
 <div id="share-qr" class="inline-block bg-white p-3"></div>
           </div>
         </section>
@@ -1541,6 +1576,7 @@
 
       </div>
     </main>
+    <nav id="hp-nav-int" class="hp-nav no-print" aria-label="Menu bawah"></nav>
   </div>
 
   <!-- VIEW 2: PAGE PENGIRIM SURAT BEBAS -->
@@ -1627,6 +1663,10 @@
 
       <!-- KONTEN KANAN -->
       <main id="pub-main" class="flex-1 min-w-0 w-full grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+      <!-- BERANDA HP (gaya aplikasi) -->
+      <div id="pub-home-hp" class="lg:hidden space-y-4"></div>
+      <div id="pub-profil" class="hidden lg:col-span-12 hp-kartu space-y-3"></div>
 
       <!-- SURAT MASUK SAYA: surat yang dikirim oleh akun ini + perkembangannya -->
       <div id="pub-blok-daftar" class="lg:col-span-12 bg-white rounded-2xl border border-blue-100 shadow-sm">
@@ -1725,10 +1765,9 @@
             <div>
               <h3 class="flex items-center gap-2.5 mb-4 font-display font-bold text-sm text-unigha-950"><span class="w-6 h-6 rounded-full bg-blue-700 text-white text-[11px] flex items-center justify-center">3</span>Berkas Surat <span class="text-[11px] font-semibold text-slate-400">(opsional)</span></h3>
               <input type="file" id="pub-file-upload" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" onchange="handlePublicFileUploadChange(event)" class="hidden" />
-              <input type="file" id="pub-foto-upload" accept="image/*" capture="environment" onchange="tambahHalamanScan(event)" class="hidden" />
               <div class="grid grid-cols-2 gap-2.5">
                 <button type="button" onclick="document.getElementById('pub-file-upload').click()" class="py-3 rounded-xl border border-blue-200 hover:bg-blue-50 text-unigha-900 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"><i data-lucide="folder-up" class="w-4 h-4"></i> Pilih File</button>
-                <button type="button" onclick="document.getElementById('pub-foto-upload').click()" class="py-3 rounded-xl btn-blue-gradient text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"><i data-lucide="camera" class="w-4 h-4"></i> Foto / Scan Surat</button>
+                <button type="button" onclick="bukaKameraScan('pub')" class="py-3 rounded-xl btn-blue-gradient text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"><i data-lucide="camera" class="w-4 h-4"></i> Foto / Scan Surat</button>
               </div>
               <div class="mt-2.5 flex items-center gap-3 p-3.5 rounded-xl border border-dashed border-blue-200 bg-slate-50">
                 <span class="w-9 h-9 shrink-0 rounded-lg bg-white border border-blue-100 text-blue-700 flex items-center justify-center"><i data-lucide="file-text" class="w-4 h-4"></i></span>
@@ -1769,7 +1808,10 @@
       </main>
     </div>
 
+    <nav id="hp-nav-pub" class="hp-nav no-print" aria-label="Menu bawah"></nav>
   </div>
+
+  <input type="file" id="pub-foto-upload" accept="image/*" capture="environment" onchange="tambahHalamanScan(event)" class="hidden" />
 
   <!-- MODAL SCANNER & ALUR DISPOSISI (Portal Publik) -->
   <div id="modal-scan" class="hidden fixed inset-0 bg-slate-950/70 flex items-center justify-center p-3" style="z-index:70;">
@@ -2747,7 +2789,8 @@
       // Portal Pengiriman Surat hanya untuk link Pengirim Bebas (?mode=pengirim).
       // Link utama: Beranda bila sudah login, selain itu halaman Login
       const bukaHalamanAwal = (params) => {
-        if (params && params.mode === 'pengirim') {
+        // Akun internal (Admin/Operator/Pimpinan) tidak boleh masuk ke Portal Pengirim Bebas
+        if (params && params.mode === 'pengirim' && !getSavedSessionUser()) {
           switchAppMode('public');
           return;
         }
@@ -2834,8 +2877,9 @@
     function isPimpinan() {
       return String((currentUser && currentUser.role) || '').trim().toLowerCase() === 'user pimpinan';
     }
-    const TAB_PIMPINAN = ['disposisi'];
-    function tabAwal() { return isPimpinan() ? 'disposisi' : 'dashboard'; }
+    const TAB_PIMPINAN = ['disposisi', 'registrasi', 'surat-saya', 'dashboard'];
+    function layarHp() { return window.matchMedia('(max-width: 1023px)').matches; }
+    function tabAwal() { return isPimpinan() && !layarHp() ? 'disposisi' : 'dashboard'; }
 
     // Penyamaan penulisan jabatan (dipakai mencocokkan akun pimpinan dengan tujuan disposisi)
     const ALIAS_JABATAN = {
@@ -2898,7 +2942,7 @@
       // Akun Pimpinan: hanya menu Disposisi; akun lain: semua menu sesuai role
       document.querySelectorAll('#sidebar nav > *').forEach(el => {
         if (el.id === 'nav-group-setting' || el.id === 'nav-group-admin') return;
-        el.hidden = pimpinan && el.id !== 'nav-disposisi';
+        el.hidden = pimpinan && !['nav-disposisi', 'nav-registrasi', 'nav-surat-saya'].includes(el.id);
       });
       const pubBtn = document.querySelector('button[onclick="bukaPagePengirim()"].hdr-primary');
       if (pubBtn) pubBtn.hidden = pimpinan;
@@ -2917,7 +2961,7 @@
           const tab = document.getElementById('tab-' + id);
           return tab && !tab.classList.contains('hidden');
         });
-        if (luar) switchTab('disposisi');
+        if (luar) switchTab(tabAwal());
       }
     }
 
@@ -2926,7 +2970,11 @@
         showToast('Akses ditolak: menu ini hanya untuk Administrator.');
         tabId = tabAwal();
       }
-      if (isPimpinan() && !TAB_PIMPINAN.includes(tabId)) tabId = 'disposisi';
+      if (isPimpinan()) {
+        if (tabId === 'surat-masuk' || tabId === 'surat-keluar') tabId = 'surat-saya';
+        if (tabId === 'dashboard' && !layarHp()) tabId = 'disposisi';
+        if (!TAB_PIMPINAN.includes(tabId)) tabId = tabAwal();
+      }
       const targetSection = document.getElementById('tab-' + tabId);
       if (!targetSection) return;
 
@@ -2942,6 +2990,7 @@
         'buat-word': 'Draf Surat (Word - F4)',
         'keuangan': 'Keuangan UNIGHA',
         'registrasi': 'Pendataan Surat Baru',
+        'surat-saya': 'Kotak Surat Saya',
         'surat-masuk': 'Database Surat Masuk',
         'surat-keluar': 'Database Surat Keluar',
         'disposisi': 'Lembar Disposisi Pimpinan (F4)',
@@ -2958,6 +3007,8 @@
       if (tabId === 'share') tampilkanLinkPengirim();
       if (tabId === 'keuangan') switchKeuanganSubtab('masuk');
       if (tabId === 'registrasi') muatAkunPengguna();
+      if (tabId === 'surat-saya') renderKotakSurat();
+      tandaiNavHp(tabId);
 
       if (window.innerWidth < 1024) {
         document.getElementById('sidebar').classList.add('-translate-x-full');
@@ -2996,6 +3047,11 @@
       internal.classList.add('hidden');
       pub.classList.add('hidden');
 
+      if (mode === 'public' && (currentUser || getSavedSessionUser())) {
+        showToast('Akun internal tidak dapat membuka Portal Pengirim Bebas.');
+        enterBerandaSistem(currentUser || getSavedSessionUser(), false);
+        return;
+      }
       if (mode === 'public') {
         pub.classList.remove('hidden');
         muatTahunPublik();
@@ -3594,7 +3650,7 @@
       if (lblAkun) {
         lblAkun.innerHTML = (jenis === 'Keluar' ? 'Kirim ke Akun Pengguna Terdaftar' : 'Akun Pengguna Pengirim') + ' <span class="text-unigha-700 font-semibold">(opsional)</span>';
         document.getElementById('hint-akun-pengguna').textContent = jenis === 'Keluar'
-          ? 'Surat akan muncul di halaman akun tersebut (Page Pengiriman Bebas) disertai notifikasi suara.'
+          ? 'Surat akan muncul di akun tersebut (Kotak Surat Saya, atau halaman Pengirim Bebas) disertai notifikasi suara.'
           : 'Catat surat ini atas nama akun pengirim terdaftar; perkembangannya tampil di halaman akun tersebut.';
       }
       const bKeluar = document.getElementById('btn-type-keluar');
@@ -3807,8 +3863,8 @@
       if (!sel) return;
       const nilai = pilih !== undefined ? pilih : sel.value;
       sel.innerHTML = '<option value="">&mdash; Tidak dikaitkan dengan akun pengguna &mdash;</option>' +
-        akunPenggunaList.map(a => `<option value="${escapeHtml(a.username)}">${escapeHtml(a.nama || a.username)}${a.unit ? ' \u2014 ' + escapeHtml(a.unit) : ''}</option>`).join('');
-      if (nilai && !akunPenggunaList.some(a => a.username === nilai)) {
+        daftarTujuanAkun().map(a => `<option value="${escapeHtml(a.username)}">${escapeHtml(a.nama || a.username)}${a.unit ? ' \u2014 ' + escapeHtml(a.unit) : ''}</option>`).join('');
+      if (nilai && !daftarTujuanAkun().some(a => a.username === nilai)) {
         sel.insertAdjacentHTML('beforeend', `<option value="${escapeHtml(nilai)}">${escapeHtml(nilai)}</option>`);
       }
       sel.value = nilai || '';
@@ -4514,6 +4570,16 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
       const ukuran = halaman.reduce((n, h) => n + h.jpeg.length, 0);
       if (ukuran > 1.9 * 1024 * 1024) { showToast('Hasil scan melebihi 2 MB. Kurangi jumlah halaman.'); return; }
       const nama = `Scan-Surat-${tanggalHariIni()}.pdf`;
+      if (targetScan === 'int') {
+        uploadedFileMeta = { name: nama, dataUrl: buatPdfDariGambar(halaman) };
+        document.getElementById('input-file-upload').value = '';
+        const lbl = document.getElementById('uploaded-file-name');
+        lbl.textContent = `${nama} - ${halaman.length} halaman (${Math.max(1, Math.round(ukuran / 1024))} KB)`;
+        lbl.className = 'text-xs font-semibold text-unigha-800 truncate flex-1';
+        document.getElementById('btn-clear-file').classList.remove('hidden');
+        tutupScan();
+        return;
+      }
       pubUploadedFileMeta = { name: nama, dataUrl: buatPdfDariGambar(halaman) };
       document.getElementById('pub-file-upload').value = '';
       const label = document.getElementById('pub-uploaded-file-name');
@@ -4589,15 +4655,18 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
     // Navigasi portal pengirim: Surat Masuk / Surat Keluar / Cek Status
     let navPublik = 'beranda';
     function pilihNavPublik(n) {
-      navPublik = ['beranda', 'masuk', 'keluar', 'status'].includes(n) ? n : 'beranda';
+      navPublik = ['beranda', 'kirim', 'masuk', 'keluar', 'status', 'profil'].includes(n) ? n : 'beranda';
+      document.getElementById('pub-konten').dataset.view = navPublik;
+      tandaiNavPublikHp(navPublik);
       const tampil = (id, on) => { const e = document.getElementById(id); if (e) e.classList.toggle('hidden', !on); };
       tampil('pub-blok-daftar', navPublik === 'masuk' || navPublik === 'keluar');
-      tampil('pub-col-kiri', navPublik === 'beranda' || navPublik === 'status');
-      tampil('pub-hero', navPublik === 'beranda');
+      tampil('pub-col-kiri', ['beranda', 'kirim', 'status'].includes(navPublik));
+      tampil('pub-hero', navPublik === 'beranda' || navPublik === 'kirim');
       tampil('pub-card-lacak', navPublik === 'status');
-      tampil('pub-col-form', navPublik === 'beranda');
+      tampil('pub-col-form', navPublik === 'beranda' || navPublik === 'kirim');
+      tampil('pub-profil', navPublik === 'profil');
       const kiri = document.getElementById('pub-col-kiri');
-      if (kiri) kiri.className = (navPublik === 'status' ? 'lg:col-span-12 w-full max-w-2xl mx-auto' : 'lg:col-span-5') + ' space-y-5' + (navPublik === 'masuk' || navPublik === 'keluar' ? ' hidden' : '');
+      if (kiri) kiri.className = (navPublik === 'status' ? 'lg:col-span-12 w-full max-w-2xl mx-auto' : 'lg:col-span-5') + ' space-y-5' + (['masuk', 'keluar', 'profil'].includes(navPublik) ? ' hidden' : '');
       const blok = document.getElementById('pub-blok-daftar');
       if (blok) blok.style.order = navPublik === 'keluar' ? '5' : '0';
       const judul = document.getElementById('pub-judul-daftar'), desc = document.getElementById('pub-desc-daftar');
@@ -4608,7 +4677,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
       ['beranda', 'masuk', 'keluar', 'status'].forEach(k => {
         const b = document.getElementById('nav-pub-' + k);
         if (!b) return;
-        const on = k === navPublik;
+        const on = k === navPublik || (k === 'beranda' && navPublik === 'kirim');
         b.className = 'nav-item shrink-0 lg:shrink' + (on ? ' active' : '');
       });
       if (navPublik === 'masuk' || navPublik === 'keluar') pilihTabSuratSaya(navPublik === 'keluar' ? 'kirim' : 'terima');
@@ -6417,6 +6486,8 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
 
       renderKeuangan();
       renderNotif();
+      renderKotakSurat();
+      renderBerandaHp();
       refreshIcons();
     }
 
@@ -6810,28 +6881,34 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
       const area = document.getElementById('lembar-disposisi-print-area');
       if (!area) return;
       const win = window.open('', '_blank', 'width=860,height=1150');
-      if (!win) {
-        window.print();
-        return;
-      }
-      win.document.write(`
-        <!DOCTYPE html>
-        <html lang="id">
-        <head>
-          <meta charset="utf-8" />
-          <title>Lembar Disposisi UNIGHA (F4)</title>
-          <style>
-            @page { size: 216mm 330mm; margin: 8mm 12mm 8mm 12mm; }
-            body { margin: 0; padding: 0; background: #fff; color: #0f172a; font-family: Tahoma, Arial, sans-serif; }
-            .f4-paper { width: 100%; box-sizing: border-box; }
-          </style>
-        </head>
-        <body>${area.innerHTML}</body>
-        </html>
-      `);
+      if (!win) { showToast('Pop-up diblokir browser. Izinkan pop-up lalu coba lagi.'); return; }
+      // Kertas F4 215 x 330 mm, margin 8 x 10 mm. Isi diperkecil otomatis bila terlalu panjang.
+      win.document.write(`<!DOCTYPE html><html lang="id"><head><meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Lembar Disposisi UNIGHA (F4)</title>
+        <style>
+          @page { size: 215mm 330mm; margin: 8mm 10mm; }
+          html, body { margin: 0; padding: 0; background: #fff; color: #0f172a; font-family: Tahoma, Arial, sans-serif; }
+          #lembar { width: 195mm; height: 312mm; overflow: hidden; break-inside: avoid; }
+          #isi { width: 195mm; transform-origin: top left; }
+        </style></head><body><div id="lembar"><div id="isi">${area.innerHTML}</div></div></body></html>`);
       win.document.close();
-      win.focus();
-      setTimeout(() => { win.print(); win.close(); }, 350);
+      const tunggu = Array.from(win.document.images).map(img => img.complete ? null : new Promise(ok => { img.onload = img.onerror = ok; }));
+      Promise.race([Promise.all(tunggu), new Promise(ok => setTimeout(ok, 4000))]).then(() => setTimeout(() => {
+        paskanSatuLembar(win.document);
+        win.focus();
+        win.print();
+      }, 200));
+    }
+
+    function paskanSatuLembar(doc) {
+      const lembar = doc.getElementById('lembar'), isi = doc.getElementById('isi');
+      let skala = 1;
+      while (isi.offsetHeight * skala > lembar.clientHeight && skala > 0.4) {
+        skala -= 0.02;
+        isi.style.width = (195 / skala) + 'mm';
+        isi.style.transform = `scale(${skala})`;
+      }
     }
 
     function downloadLembarDisposisiDoc() {
@@ -8791,6 +8868,211 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
         return null;
       }
     }
-  </script>
+  
+    // ===== Akun tujuan internal =====
+    function akunSaya() { return String((currentUser && currentUser.username) || '').toLowerCase(); }
+    function daftarTujuanAkun() {
+      const peta = new Map();
+      akunPenggunaList.forEach(a => peta.set(String(a.username).toLowerCase(), a));
+      daftarAkun.forEach(u => {
+        const peran = String(u.role || '').toLowerCase();
+        if (u.username && peran !== 'pengirim' && String(u.status || 'Aktif').toLowerCase() === 'aktif') {
+          peta.set(String(u.username).toLowerCase(), { username: u.username, nama: u.name, unit: u.unit || u.role });
+        }
+      });
+      peta.delete(akunSaya());
+      return Array.from(peta.values());
+    }
+    function isiTujuanDariAkun() {
+      const a = daftarTujuanAkun().find(x => x.username === document.getElementById('input-akun-pengguna').value);
+      const tujuan = document.getElementById('input-tujuan');
+      if (a && !tujuan.readOnly && !tujuan.value.trim()) tujuan.value = a.unit || a.nama || a.username;
+    }
+
+    // ===== Kotak Surat Saya =====
+    let kotakAktif = 'terima';
+    function suratKotak(jenis) {
+      const nama = [currentUser && currentUser.name, currentUser && currentUser.username].filter(Boolean);
+      return daftarSurat.filter(s => jenis === 'terima'
+        ? String(s.akunPengguna || '').toLowerCase() === akunSaya() && !nama.includes(s.inputBy)
+        : nama.includes(s.inputBy));
+    }
+    function pilihKotak(k) { kotakAktif = k; renderKotakSurat(); }
+    function renderKotakSurat() {
+      const box = document.getElementById('kotak-list');
+      if (!box || !currentUser) return;
+      document.getElementById('badge-saya').textContent = suratKotak('terima').length;
+      ['terima', 'kirim'].forEach(k => document.getElementById('kotak-' + k).classList.toggle('active', k === kotakAktif));
+      const daftar = suratKotak(kotakAktif);
+      box.innerHTML = daftar.length ? daftar.map(s => `
+        <button type="button" data-id="${escapeHtml(s.id)}" onclick="openPreviewModal(this.dataset.id)" class="hp-kartu w-full text-left flex items-center gap-3 cursor-pointer">
+          <span class="hp-ikon"><i data-lucide="${kotakAktif === 'terima' ? 'inbox' : 'send'}"></i></span>
+          <span class="min-w-0 flex-1">
+            <b class="block text-sm text-slate-900 truncate">${escapeHtml(s.perihal || '-')}</b>
+            <span class="block text-[11px] text-slate-500 truncate">${escapeHtml(s.id)} &middot; ${escapeHtml(s.nomor || '-')}</span>
+            <span class="block text-[11px] text-slate-500 truncate">${kotakAktif === 'terima' ? 'Dari ' + escapeHtml(s.inputBy || s.pengirim || '-') : 'Kepada ' + escapeHtml(s.tujuan || s.akunPengguna || '-')} &middot; ${escapeHtml(formatTglBulan(s.tglDiterima || s.tanggal))}</span>
+          </span>
+          <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400"></i>
+        </button>`).join('') : '<p class="hp-kartu text-center text-xs text-slate-400">Belum ada surat.</p>';
+      refreshIcons();
+    }
+
+    // ===== Kamera / scan: tentukan form tujuan =====
+    let targetScan = 'pub';
+    function bukaKameraScan(target) {
+      targetScan = target;
+      halamanScan = [];
+      document.getElementById('pub-foto-upload').click();
+    }
+
+    // ===== Beranda & menu bawah HP =====
+    const tombolNav = (id, ikon, label, aksi) => `<button type="button" id="${id}" onclick="${aksi}"><i data-lucide="${ikon}"></i><span>${label}</span></button>`;
+    const kartuLayanan = (ikon, judul, ket, aksi) => `<button type="button" class="hp-kartu hp-layanan" onclick="${aksi}"><span class="hp-ikon"><i data-lucide="${ikon}"></i></span><span class="min-w-0 flex-1"><b class="block text-sm text-slate-900">${judul}</b><span class="block text-[11px] text-slate-500">${ket}</span></span><i data-lucide="chevron-right" class="w-4 h-4 text-slate-400"></i></button>`;
+    const menuIkon = (ikon, label, aksi) => `<button type="button" class="hp-menu" onclick="${aksi}"><span class="hp-ikon"><i data-lucide="${ikon}"></i></span><span>${label}</span></button>`;
+    let tabHp = 'dashboard';
+
+    function renderBerandaHp() {
+      const home = document.getElementById('home-hp');
+      if (!home || !currentUser) return;
+      const pimpinan = isPimpinan();
+      const kartu = pimpinan
+        ? kartuLayanan('git-fork', 'Disposisi', document.getElementById('badge-disposisi').textContent + ' tugas menunggu', "switchTab('disposisi')") +
+          kartuLayanan('mails', 'Kotak Surat Saya', suratKotak('terima').length + ' surat untuk Anda', "switchTab('surat-saya')")
+        : kartuLayanan('inbox', 'Surat Masuk', document.getElementById('badge-masuk').textContent + ' surat tercatat', "switchTab('surat-masuk')") +
+          kartuLayanan('send', 'Surat Keluar', document.getElementById('badge-keluar').textContent + ' surat tercatat', "switchTab('surat-keluar')");
+      // Ikon mengikuti menu samping, sehingga hak akses tiap peran tetap sama
+      const menu = Array.from(document.querySelectorAll('#sidebar .nav-item'))
+        .filter(b => b.id !== 'nav-dashboard' && !b.closest('[hidden]'))
+        .map(b => {
+          const tab = b.id.replace('nav-', '');
+          const ikon = { registrasi: 'file-plus-2', 'surat-saya': 'mails', 'surat-masuk': 'inbox', 'surat-keluar': 'send', disposisi: 'git-fork', 'buat-word': 'file-type-2', laporan: 'bar-chart-3', keuangan: 'wallet-cards', karyawan: 'contact', setting: 'settings', share: 'share-2', 'kelola-akun': 'users-round' }[tab] || 'circle';
+          return menuIkon(ikon, escapeHtml(b.querySelector('.l span').textContent), `switchTab('${tab}')`);
+        }).join('');
+      home.innerHTML = `<div class="rounded-2xl hero-gradient text-white p-4"><p class="text-[11px] text-blue-200">Selamat datang</p><p class="font-display font-extrabold text-lg leading-tight">${escapeHtml(currentUser.name || currentUser.username)}</p><p class="text-[11px] text-blue-100">${escapeHtml(currentUser.unit || '')} &middot; ${escapeHtml(document.getElementById('badge-tahun').textContent)}</p></div>
+        <p class="hp-judul">Program Layanan</p><div class="space-y-3">${kartu}</div>
+        <p class="hp-judul">Layanan Lainnya</p><div class="hp-kartu hp-grid">${menu}</div>`;
+      document.getElementById('hp-nav-int').innerHTML =
+        tombolNav('hp-dashboard', 'home', 'Beranda', "switchTab('dashboard')") +
+        (pimpinan ? tombolNav('hp-disposisi', 'git-fork', 'Disposisi', "switchTab('disposisi')") : tombolNav('hp-surat-masuk', 'inbox', 'Masuk', "switchTab('surat-masuk')")) +
+        tombolNav('hp-registrasi', 'plus-circle', 'Kirim', "switchTab('registrasi')") +
+        (pimpinan ? tombolNav('hp-surat-saya', 'mails', 'Kotak', "switchTab('surat-saya')") : tombolNav('hp-surat-keluar', 'send', 'Keluar', "switchTab('surat-keluar')")) +
+        tombolNav('hp-profil', 'circle-user-round', 'Profil', 'bukaProfilHp()');
+      tandaiNavHp(tabHp);
+    }
+    function tandaiNavHp(tab) {
+      tabHp = tab;
+      document.querySelectorAll('#hp-nav-int button').forEach(b => b.classList.toggle('active', b.id === 'hp-' + tab));
+      refreshIcons();
+    }
+
+    function lembarBawah(id, isi) {
+      document.getElementById(id)?.remove();
+      const m = document.createElement('div');
+      m.id = id;
+      m.className = 'fixed inset-0 flex items-end sm:items-center justify-center bg-slate-900/60';
+      m.style.zIndex = '96';
+      m.innerHTML = `<div role="dialog" aria-modal="true" class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 space-y-2.5">${isi}</div>`;
+      document.body.appendChild(m);
+      refreshIcons();
+      return m;
+    }
+    const barisAksi = (label, aksi, warna) => `<button type="button" onclick="${aksi}" class="w-full py-3 rounded-xl border border-slate-200 text-sm font-bold ${warna || 'text-unigha-900'} cursor-pointer">${label}</button>`;
+    const tutupLembar = id => document.getElementById(id)?.remove();
+
+    function bukaProfilHp() {
+      lembarBawah('modal-profil-hp',
+        `<p class="hp-judul">${escapeHtml(currentUser.name || currentUser.username)}</p><p class="text-xs text-slate-500">${escapeHtml(currentUser.unit || '')} &middot; ${escapeHtml(currentUser.role || '')}</p>` +
+        barisAksi('Edit Profil', "tutupLembar('modal-profil-hp'); openEditProfileModal()") +
+        barisAksi('Sinkronkan Data', "tutupLembar('modal-profil-hp'); syncFromServerManual()") +
+        barisAksi('Koneksi Server GAS', "tutupLembar('modal-profil-hp'); openGasConfigModal()") +
+        barisAksi('Keluar Akun', "tutupLembar('modal-profil-hp'); tanyaKeluarAkun()", 'text-rose-600') +
+        barisAksi('Tutup', "tutupLembar('modal-profil-hp')", 'text-slate-500'));
+    }
+    function tanyaKeluarAkun() {
+      lembarBawah('modal-akun-keluar', '<p class="hp-judul text-center">Keluar dari akun?</p>' +
+        barisAksi('Ya, keluar', "tutupLembar('modal-akun-keluar'); handleLogoutAccount()", 'text-rose-600') +
+        barisAksi('Tidak', "tutupLembar('modal-akun-keluar')"));
+    }
+
+    // ----- Portal pengirim -----
+    function tandaiNavPublikHp(view) {
+      const nav = document.getElementById('hp-nav-pub');
+      if (!nav.innerHTML) {
+        nav.innerHTML = [['beranda', 'home', 'Beranda'], ['masuk', 'inbox', 'Masuk'], ['keluar', 'send', 'Keluar'], ['status', 'radar', 'Cek Status'], ['profil', 'circle-user-round', 'Profil']]
+          .map(([v, ikon, label]) => tombolNav('hp-pub-' + v, ikon, label, `pilihNavPublik('${v}'); window.scrollTo(0, 0)`)).join('');
+      }
+      nav.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.id === 'hp-pub-' + (view === 'kirim' ? 'beranda' : view)));
+      const nama = escapeHtml((pubAkun && (pubAkun.name || pubAkun.username)) || '');
+      const email = escapeHtml((pubAkun && pubAkun.email) || '');
+      const buka = v => `pilihNavPublik('${v}'); window.scrollTo(0, 0)`;
+      document.getElementById('pub-home-hp').innerHTML = `<div class="rounded-2xl hero-gradient text-white p-4"><p class="text-[11px] text-blue-200">Selamat datang</p><p class="font-display font-extrabold text-lg leading-tight">${nama}</p><p class="text-[11px] text-blue-100">${email}</p></div>
+        <p class="hp-judul">Program Layanan</p>
+        ${kartuLayanan('send', 'Kirim Surat', 'Kirim surat ke UNIGHA', buka('kirim'))}
+        ${kartuLayanan('radar', 'Lacak Status Surat', 'Cek dengan No. Agenda', buka('status'))}
+        <p class="hp-judul">Layanan Lainnya</p><div class="hp-kartu hp-grid">
+        ${menuIkon('inbox', 'Surat Masuk', buka('masuk'))}${menuIkon('send', 'Surat Keluar', buka('keluar'))}${menuIkon('radar', 'Cek Status', buka('status'))}${menuIkon('circle-user-round', 'Profil', buka('profil'))}</div>`;
+      document.getElementById('pub-profil').innerHTML = `<p class="hp-judul">${nama}</p><p class="text-xs text-slate-500">${email}</p>` +
+        barisAksi('Notifikasi suara: ' + (notifAktif() ? 'Aktif' : 'Mati'), "ubahNotifPengirim(); tandaiNavPublikHp('profil')") +
+        barisAksi('Keluar Akun', 'tanyaKeluarPortal()', 'text-rose-600');
+      refreshIcons();
+    }
+    function tanyaKeluarPortal() {
+      lembarBawah('modal-akun-keluar', '<p class="hp-judul text-center">Keluar dari akun?</p>' +
+        barisAksi('Ya, keluar', "tutupLembar('modal-akun-keluar'); keluarPortal()", 'text-rose-600') +
+        barisAksi('Tidak', "tutupLembar('modal-akun-keluar')"));
+    }
+
+    // ===== Tombol Kembali HP: tutup modal -> halaman pertama -> tanya keluar =====
+    let sedangKeluarApp = false;
+    function pasangPenjagaKembali() {
+      if (!layarHp() || sedangKeluarApp || (history.state && history.state.penjaga)) return;
+      history.pushState({ penjaga: true }, '');
+    }
+    // Chrome hanya menghormati riwayat yang dibuat setelah pengguna menyentuh layar
+    ['pointerup', 'keydown'].forEach(n => document.addEventListener(n, () => {
+      if (!document.getElementById('modal-keluar-app')) pasangPenjagaKembali();
+    }, true));
+
+    function modalTerbuka() {
+      return Array.from(document.querySelectorAll('[id^="modal-"]'))
+        .filter(m => !m.classList.contains('hidden') && getComputedStyle(m).display !== 'none' && getComputedStyle(m).position === 'fixed')
+        .sort((a, b) => (+getComputedStyle(b).zIndex || 0) - (+getComputedStyle(a).zIndex || 0))[0];
+    }
+    function kembaliSatuLangkah() {
+      const m = modalTerbuka();
+      if (m) {
+        if (m.id === 'modal-scan') tutupScan();
+        else if (m.id === 'modal-lihat-saya') tutupLihatBerkasSaya();
+        else if (m.id === 'modal-daftar-sukses') tutupModalDaftarSukses();
+        else if (['modal-profil-hp', 'modal-akun-keluar'].includes(m.id)) m.remove();
+        else closeModal(m.id);
+        return true;
+      }
+      const tampil = id => !document.getElementById(id).classList.contains('hidden');
+      if (tampil('internal-app-layout') && !tampil('tab-dashboard')) { switchTab('dashboard'); return true; }
+      if (tampil('public-sender-portal') && tampil('pub-konten') && navPublik !== 'beranda') { pilihNavPublik('beranda'); return true; }
+      if (tampil('public-sender-portal') && !document.getElementById('form-pub-daftar').classList.contains('hidden')) { pilihTabGerbang('masuk'); return true; }
+      return false;
+    }
+    window.addEventListener('popstate', () => {
+      if (!layarHp() || sedangKeluarApp) return;
+      if (document.getElementById('modal-keluar-app')) { tutupLembar('modal-keluar-app'); pasangPenjagaKembali(); return; }
+      if (kembaliSatuLangkah()) { pasangPenjagaKembali(); return; }
+      lembarBawah('modal-keluar-app', '<p class="hp-judul text-center">Keluar dari aplikasi?</p><p class="text-xs text-slate-500 text-center">Apakah Anda yakin ingin keluar?</p>' +
+        barisAksi('Ya, keluar', 'keluarAplikasi()', 'text-rose-600') +
+        barisAksi('Tidak', "tutupLembar('modal-keluar-app'); pasangPenjagaKembali()"));
+    });
+    function keluarAplikasi() {
+      sedangKeluarApp = true;
+      tutupLembar('modal-keluar-app');
+      window.close();
+      history.back();
+      // Bila browser tidak mengizinkan menutup sendiri
+      setTimeout(() => {
+        lembarBawah('modal-selesai-app', '<p class="hp-judul text-center">Terima kasih</p><p class="text-xs text-slate-500 text-center">Silakan tutup aplikasi atau tab ini.</p>' +
+          barisAksi('Kembali ke aplikasi', "sedangKeluarApp = false; tutupLembar('modal-selesai-app'); pasangPenjagaKembali()"));
+      }, 600);
+    }
+</script>
 </body>
 </html>
