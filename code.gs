@@ -3269,6 +3269,7 @@ function ketSurat(token, noAgenda) {
   const akun = users.find(u => masuk ? sama(u.Username, r.Akun_Pengguna)
     : (sama(u.Username, r.Input_Oleh) || sama(u.Nama_Lengkap, r.Input_Oleh)));
   return {
+    tujuan: String(r.Tujuan_Unit || ''), sifat: String(r.Sifat_Surat || 'Biasa'), adaBerkas: !!extractDriveFileId_(r.Link_Lampiran),
     resi: String(r.No_Agenda), nomor: String(r.Nomor_Surat || '-'),
     tanggalSurat: formatDateISO_(r.Tanggal), tanggalKirim: String(waktuSuratRow_(r) || formatDateISO_(r.Tanggal_Diterima)).slice(0, 10),
     perihal: String(r.Perihal || ''), isi: String(r.Isi_Ringkas || ''),
