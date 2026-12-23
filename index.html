@@ -9254,21 +9254,53 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
     }).catch(gagal);
   };
 
-  // Portal: buka surat tersimpan
+  // Portal: panah membuka pilihan dokumen
+  function pratinjauSurat(id) {
+    pubAkun = bacaSesiPengirim();
+    srv('ketSurat', pubAkun.token, id).then(k => {
+      const tgl = t => t ? formatTglBulan(t) : '-', e = v => escapeHtml(v || '-');
+      const isi = String(k.isi || k.perihal).replace(/\n?\(Penanggung jawab:[^)]*\)\s*$/, '');
+      const m = modal('<div class="x-surat"><p style="text-align:right">' + e(tgl(k.tanggalSurat)) + '</p>' +
+        '<p>Nomor: ' + e(k.nomor) + '<br>Sifat: ' + e(k.sifat) + '<br>Lampiran: ' + (k.adaBerkas ? '1 berkas' : '-') + '<br>Perihal: <b>' + e(k.perihal) + '</b></p>' +
+        '<p>Kepada Yth.<br>' + e(k.tujuan) + '<br>Universitas Jabal Ghafur<br>di Tempat</p><p>Dengan hormat,</p>' +
+        '<p style="white-space:pre-line;text-align:justify">' + e(isi) + '</p>' +
+        '<p>Demikian surat ini disampaikan, atas perhatiannya diucapkan terima kasih.</p>' +
+        '<div style="margin-left:auto;width:max-content;max-width:100%;text-align:center"><p>Hormat kami,</p><div class="x-qr"></div><p><b><u>' + e(k.oleh) + '</u></b><br>' + e(k.jabatan) + '</p></div>' +
+        '<div style="border-top:1px solid #94a3b8;font:11px/1.5 sans-serif;padding-top:6px"><b>Keterangan Surat</b><br>' +
+        baris(k).concat([['Ditujukan Kepada', k.tujuan]]).map(b => b[0] + ': ' + e(b[1])).join('<br>') + '</div></div>' +
+        '<button type="button" class="x-btn x-cetak">Cetak / Simpan PDF</button>');
+      m.querySelector('.x-qr').appendChild(ttd(k).querySelector('img'));
+      m.querySelector('.x-qr img').style.margin = 'auto';
+      m.querySelector('.x-box').style.maxWidth = '640px';
+      m.querySelector('.x-cetak').onclick = () => {
+        const w = window.open('', '_blank');
+        if (!w) return showToast('Izinkan pop-up untuk mencetak.');
+        w.document.write('<title>Permohonan Surat</title><body style="font:12pt \'Times New Roman\',serif;margin:2cm">' + m.querySelector('.x-surat').innerHTML + '</body>');
+        w.document.close(); setTimeout(() => w.print(), 300);
+      };
+    }).catch(gagal);
+  }
+  function opsiDokumen(id) {
+    const m = modal('<strong>Dokumen surat ' + escapeHtml(id) + '</strong><br><button type="button" class="x-btn x-file">File Dokumen Upload</button><button type="button" class="x-btn x-lihat">Preview Permohonan Surat</button><br>');
+    m.querySelector('.x-file').onclick = () => {
+      const s = suratSaya.concat(suratTerima).find(x => String(x.id) === id);
+      if (!s || !s.adaBerkas) return showToast('Tidak ada lampiran surat.');
+      m.remove(); lihatBerkasSaya(id);
+    };
+    m.querySelector('.x-lihat').onclick = () => { m.remove(); pratinjauSurat(id); };
+  }
   const daftar = renderSuratSaya;
   renderSuratSaya = function () {
     daftar();
     document.querySelectorAll('#pub-surat-saya-list > [data-id]').forEach(el => {
-      const b = document.createElement('button'); b.type = 'button'; b.className = 'x-btn'; b.textContent = 'Buka surat';
+      const b = document.createElement('button');
+      b.type = 'button'; b.title = 'Opsi dokumen'; b.setAttribute('aria-label', 'Opsi dokumen');
+      b.style.cssText = 'padding:8px 12px;cursor:pointer;flex-shrink:0;font-size:20px';
+      b.textContent = '\u203a';
       b.onkeydown = e => e.stopPropagation();
-      b.onclick = e => {
-        e.stopPropagation(); pubAkun = bacaSesiPengirim();
-        srv('ketSurat', pubAkun.token, el.dataset.id).then(k => {
-          const m = modal('<h3><strong>' + escapeHtml(k.perihal) + '</strong></h3><p style="white-space:pre-line;margin:10px 0">' + escapeHtml(k.isi || k.perihal) + '</p>');
-          m.firstChild.insertBefore(ttd(k), m.querySelector('.x-tutup'));
-        }).catch(gagal);
-      };
-      el.appendChild(b);
+      b.onclick = e => { e.stopPropagation(); opsiDokumen(el.dataset.id); };
+      const panah = el.querySelector('.lucide-chevron-right, [data-lucide="chevron-right"]');
+      if (panah) panah.replaceWith(b); else el.appendChild(b);
     });
   };
 
