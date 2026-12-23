@@ -250,7 +250,7 @@ function api(token, nama, args) {
 
   // Akun Pimpinan: hanya boleh memakai fitur Disposisi (dan profil sendiri)
   if (sesi.pimpinan) {
-    const boleh = ['getInitialData', 'addDisposisi', 'getLampiranData', 'markAllNotifRead', 'saveFotoUser', 'getDataTambahan'];
+    const boleh = ['getInitialData', 'addDisposisi', 'getLampiranData', 'markAllNotifRead', 'saveFotoUser', 'getDataTambahan', 'hadir', 'keluarHadir'];
     const profil = nama === 'saveUser' && a[0] && a[0].profil;
     if (boleh.indexOf(nama) < 0 && !profil) throw new Error('Akses ditolak: akun Pimpinan hanya untuk Disposisi.');
     if (nama === 'getInitialData') return getInitialDataPimpinan_(sesi);
@@ -267,6 +267,8 @@ function api(token, nama, args) {
   }
 
   const daftar = {
+    hadir: () => hadir_(sesi, a[0]),
+    keluarHadir: () => keluarHadir_(sesi),
     getInitialData: () => getInitialData_(),
     createSurat: () => createSurat_(a[0]),
     getDaftarAkunPengguna: () => daftarAkunPengguna_(),
@@ -303,6 +305,68 @@ function api(token, nama, args) {
   };
   if (!Object.prototype.hasOwnProperty.call(daftar, nama)) throw new Error('Perintah tidak dikenali.');
   return daftar[nama]();
+}
+
+// ===== Kehadiran: akun aktif/online =====
+const BATAS_ONLINE_DETIK = 150;   // tanpa sinyal selama ini = tidak online
+const SIMPAN_HADIR_DETIK = 21600; // riwayat "terakhir terlihat" (maksimal CacheService: 6 jam)
+
+function kunciHadir_(username) {
+  return 'hadir_' + String(username || '').trim().toLowerCase();
+}
+
+/** Sinyal berkala dari browser. Bila mintaDaftar = true, Administrator/Operator menerima daftar akun. */
+function hadir_(sesi, mintaDaftar) {
+  const cache = CacheService.getScriptCache();
+  const sekarang = Date.now();
+  let data = null;
+  try { data = JSON.parse(cache.get(kunciHadir_(sesi.username))); } catch (e) {}
+  // Jeda lebih lama dari batas online = mulai masa aktif yang baru
+  const lanjut = data && !data.keluar && sekarang - data.terakhir <= BATAS_ONLINE_DETIK * 1000;
+  cache.put(kunciHadir_(sesi.username),
+    JSON.stringify({ sejak: lanjut ? data.sejak : sekarang, terakhir: sekarang }), SIMPAN_HADIR_DETIK);
+  return mintaDaftar ? daftarHadir_(sesi) : { status: 'success' };
+}
+
+function keluarHadir_(sesi) {
+  const cache = CacheService.getScriptCache();
+  let data = null;
+  try { data = JSON.parse(cache.get(kunciHadir_(sesi.username))); } catch (e) {}
+  if (data) {
+    data.terakhir = Date.now();
+    data.keluar = true;
+    cache.put(kunciHadir_(sesi.username), JSON.stringify(data), SIMPAN_HADIR_DETIK);
+  }
+  return { status: 'success' };
+}
+
+function daftarHadir_(sesi) {
+  const akunSesi = cariAkun_(sesi.username);
+  const peranSesi = String((akunSesi && akunSesi.Role) || 'Operator').trim().toLowerCase();
+  if (peranSesi !== 'administrator' && peranSesi !== 'operator') {
+    throw new Error('Akses ditolak: khusus Administrator dan Operator.');
+  }
+  const users = readSheetObjects_(getDatabaseSpreadsheet_().getSheetByName(SHEET_NAMES.USERS))
+    .filter(u => String(u.Username || '').trim() && String(u.Role || '').trim().toLowerCase() !== 'pengirim');
+  const simpanan = CacheService.getScriptCache().getAll(users.map(u => kunciHadir_(u.Username)));
+  const sekarang = Date.now();
+  return {
+    status: 'success',
+    sekarang: sekarang,
+    akun: users.map(u => {
+      let d = null;
+      try { d = JSON.parse(simpanan[kunciHadir_(u.Username)]); } catch (e) {}
+      return {
+        username: String(u.Username).trim(),
+        nama: String(u.Nama_Lengkap || u.Username),
+        unit: String(u.Jabatan_Unit || ''),
+        role: String(u.Role || 'Operator'),
+        online: Boolean(d && !d.keluar && sekarang - d.terakhir <= BATAS_ONLINE_DETIK * 1000),
+        sejak: d ? d.sejak : 0,
+        terakhir: d ? d.terakhir : 0
+      };
+    })
+  };
 }
 
 // Ubah profil sendiri: peran dan status tidak bisa diubah dari sini
