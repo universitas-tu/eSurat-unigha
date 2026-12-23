@@ -485,7 +485,7 @@ function pimpinanBolehDisposisi_(sesi, idSurat) {
 // Akun berperan Pengirim hanya dapat membuka Page Pengirim Bebas (tidak bisa masuk aplikasi internal).
 
 // URL Web App (/exec), dipakai bila diperlukan. Biasanya terbaca otomatis.
-const WEBAPP_URL_MANUAL = '';
+const WEBAPP_URL_MANUAL = 'https://script.google.com/macros/s/AKfycbz9cCGcDKnbvVtQCf-mjhYxHh4nOozyS5ckxpmsJAZzF04HiakBsAHbzK602KoonLBYOw/exec';
 function urlWebApp_() {
   let u = String(WEBAPP_URL_MANUAL || '').trim();
   if (!u) { try { u = String(ScriptApp.getService().getUrl() || ''); } catch (e) { u = ''; } }
