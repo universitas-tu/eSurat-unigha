@@ -158,7 +158,7 @@ function doPost(e) {
     // Hanya fungsi berikut yang boleh dipanggil dari luar
     const boleh = { api, authenticateUser, kirimSuratPublik, cekStatusPublik, getInfoPublik,
       getWebAppUrl, daftarPengirim, masukPengirim, suratSayaPengirim, ambilLampiranSaya,
-      mintaKodeSandi, gantiSandi, ketSurat, profilPengirim };
+      hadirPengirim, mintaKodeSandi, gantiSandi, ketSurat, profilPengirim };
     if (!Object.prototype.hasOwnProperty.call(boleh, req.rpc)) throw new Error('Perintah tidak dikenali.');
     const hasil = boleh[req.rpc].apply(null, req.args || []);
     out = { ok: true, hasil: hasil === undefined ? null : hasil };
@@ -348,7 +348,7 @@ function daftarHadir_(sesi) {
     throw new Error('Akses ditolak: khusus Administrator dan Operator.');
   }
   const users = readSheetObjects_(getDatabaseSpreadsheet_().getSheetByName(SHEET_NAMES.USERS))
-    .filter(u => String(u.Username || '').trim() && String(u.Role || '').trim().toLowerCase() !== 'pengirim');
+    .filter(u => String(u.Username || '').trim());   // semua peran, termasuk Pimpinan dan Pengirim
   const simpanan = CacheService.getScriptCache().getAll(users.map(u => kunciHadir_(u.Username)));
   const sekarang = Date.now();
   return {
@@ -368,6 +368,13 @@ function daftarHadir_(sesi) {
       };
     })
   };
+}
+
+/** Sinyal online dari Portal Pengiriman (semua akun yang masuk lewat portal). */
+function hadirPengirim(token, keluar) {
+  const sesi = cekSesi_(token);
+  if (!sesi) return { status: 'error' };
+  return keluar ? keluarHadir_(sesi) : hadir_(sesi, false);
 }
 
 // Ubah profil sendiri: peran dan status tidak bisa diubah dari sini
@@ -820,7 +827,8 @@ function ambilLampiranSaya(token, noAgenda) {
   const names = getAllSuratSheetNames_();
   for (let i = 0; i < names.length; i++) {
     const r = readSheetObjects_(ss.getSheetByName(names[i])).find(x =>
-      String(x.No_Agenda || '').trim().toUpperCase() === id && pemilikSurat_(x, sesi));
+      String(x.No_Agenda || '').trim().toUpperCase() === id &&
+      ((!sesi.pengirim && !sesi.pimpinan) || pemilikSurat_(x, sesi)));
     if (!r) continue;
     const fileId = extractDriveFileId_(r.Link_Lampiran);
     if (!fileId) return { status: 'error', message: 'Surat ini tidak memiliki berkas.' };
@@ -866,7 +874,7 @@ function cekStatusPublik(kode) {
 function getInfoPublik() {
   return {
     tahunAktif: tahunAktifServer_(),
-    versi: '2026-12-24'
+    versi: '2026-12-26'
   };
 }
 
@@ -1211,6 +1219,7 @@ function createSurat_(data) {
     lampiranWarning = 'Isi berkas tidak diterima server, sehingga belum tersimpan di Drive.';
   }
 
+  ensureSuratExtraColumns_(sheet);   // pastikan kolom Isi_Ringkas ada
   const newRow = buildRow_(getHeaderNames_(sheet), {
     No_Agenda: noAgenda,
     Jenis: jenis,
@@ -3072,7 +3081,7 @@ function getLampiranData_(fileId) {
       return { status: 'error', message: 'Berkas bukan bagian dari folder E-Surat.' };
     }
     if (file.getSize() > MAX_INLINE_VIEW_BYTES) {
-      return { status: 'error', message: 'Berkas terlalu besar untuk ditampilkan langsung. Gunakan tombol Buka di Drive.' };
+      return { status: 'error', url: file.getUrl(), message: 'Berkas terlalu besar untuk ditampilkan langsung. Gunakan tombol Buka di Drive.' };
     }
 
     const blob = file.getBlob();
@@ -3080,6 +3089,7 @@ function getLampiranData_(fileId) {
     return {
       status: 'success',
       name: file.getName(),
+      url: file.getUrl(),
       mime: mime,
       dataUrl: 'data:' + mime + ';base64,' + Utilities.base64Encode(blob.getBytes())
     };
@@ -3281,7 +3291,7 @@ function ketSurat(token, noAgenda) {
     tujuan: String(r.Tujuan_Unit || ''), sifat: String(r.Sifat_Surat || 'Biasa'), adaBerkas: !!extractDriveFileId_(r.Link_Lampiran),
     resi: String(r.No_Agenda), nomor: String(r.Nomor_Surat || '-'),
     tanggalSurat: formatDateISO_(r.Tanggal), tanggalKirim: String(waktuSuratRow_(r) || formatDateISO_(r.Tanggal_Diterima)).slice(0, 10),
-    perihal: String(r.Perihal || ''), isi: String(r.Isi_Ringkas || ''),
+    perihal: String(r.Perihal || ''), isi: String(r.Isi_Ringkas || r['Isi Ringkas'] || r.Isi_Surat || r['Isi Surat'] || ''),
     oleh: String((akun && akun.Nama_Lengkap) || r.Pengirim || '-'),
     jabatan: String((akun && akun.Jabatan_Unit) || '-')
   };
