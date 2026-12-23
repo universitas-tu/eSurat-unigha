@@ -9270,14 +9270,14 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
               </div>
             </div>`;
   // Dua tab: Surat Permohonan (buatan sistem) dan Lampiran Surat
-  function pratinjauSurat(id) {
+  function pratinjauSurat(id, awal) {
     pubAkun = bacaSesiPengirim();
     srv('ketSurat', pubAkun.token, id).then(k => {
       const e = v => escapeHtml(v || '-');
       const tgl = k.tanggalSurat ? new Date(k.tanggalSurat + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '-';
       const isi = String(k.isi || k.perihal).replace(/\n?\(Penanggung jawab:[^)]*\)\s*$/, '');
       const br = (a, b) => '<tr><td style="width:90px">' + a + '</td><td style="width:14px">:</td><td>' + b + '</td></tr>';
-      const m = modal('<button type="button" class="x-btn" id="x-t1">Surat Permohonan</button><button type="button" class="x-btn" id="x-t2">Lampiran Surat</button>' +
+      const m = modal('<strong>' + (awal === 2 ? 'Lampiran Surat' : 'Surat Permohonan') + '</strong>' +
         '<div id="x-p1"><div class="x-surat" style="padding-top:12px">' + KOP +
         '<table style="margin-top:14px">' + br('Nomor', e(k.nomor)) + br('Lampiran', k.adaBerkas ? '1 berkas' : '-') + br('Hal', '<b>' + e(k.perihal) + '</b>') + '</table>' +
         '<p style="margin:16px 0">Kepada Yth.<br><b>' + e(k.tujuan) + '</b><br>di - Tempat</p><p>Dengan hormat,</p>' +
@@ -9293,8 +9293,6 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
       const tab = n => {
         q('#x-p1').style.display = n === 1 ? '' : 'none';
         q('#x-p2').style.display = n === 2 ? '' : 'none';
-        q('#x-t1').style.opacity = n === 1 ? 1 : .45;
-        q('#x-t2').style.opacity = n === 2 ? 1 : .45;
         if (n !== 2 || dimuat) return;
         dimuat = true;
         const p = q('#x-p2');
@@ -9308,9 +9306,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
             '<a class="x-link" href="' + f.url + '" download="' + e(r.name) + '">Unduh lampiran</a>';
         }).catch(err => { dimuat = false; p.textContent = err.message || 'Berkas gagal dimuat.'; });
       };
-      q('#x-t1').onclick = () => tab(1);
-      q('#x-t2').onclick = () => tab(2);
-      tab(1);
+      tab(awal || 1);
       q('.x-cetak').onclick = () => {
         const w = window.open('', '_blank');
         if (!w) return showToast('Izinkan pop-up untuk mencetak.');
@@ -9336,7 +9332,19 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
         const panahLama = el.querySelector('.lucide-chevron-right, [data-lucide="chevron-right"]');
         if (panahLama) panahLama.remove();
         const view = el.querySelector('button[data-id]');
-        if (view) view.onclick = ev => { ev.stopPropagation(); pratinjauSurat(el.dataset.id); };
+        if (view) {
+          view.onclick = ev => { ev.stopPropagation(); pratinjauSurat(el.dataset.id, 1); };
+          view.onkeydown = ev => ev.stopPropagation();
+          const lamp = view.cloneNode(false);
+          lamp.innerHTML = '<i data-lucide="paperclip" style="width:14px;height:14px;display:inline-block;vertical-align:middle;margin-right:4px"></i>Lampiran Surat';
+          lamp.onclick = ev => { ev.stopPropagation(); pratinjauSurat(el.dataset.id, 2); };
+          lamp.onkeydown = view.onkeydown;
+          const wadah = document.createElement('div');
+          wadah.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end';
+          view.replaceWith(wadah);
+          wadah.append(view, lamp);
+          refreshIcons();
+        }
         return;
       }
       const b = document.createElement('button');
