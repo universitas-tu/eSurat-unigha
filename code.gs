@@ -857,7 +857,8 @@ function cekStatusPublik(kode) {
 /** Portal publik: informasi umum. */
 function getInfoPublik() {
   return {
-    tahunAktif: tahunAktifServer_()
+    tahunAktif: tahunAktifServer_(),
+    versi: '2026-12-23'
   };
 }
 
