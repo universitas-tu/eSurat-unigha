@@ -2419,14 +2419,14 @@
               </div>
             </div>
           </div>
-          <div class="flex justify-between items-start text-xs mb-6 font-sans">
+          <div class="text-xs font-sans mb-4" style="text-align: right;">Sigli, <span id="prev-tanggal"></span></div>
+          <div class="text-xs mb-6 font-sans">
             <table class="space-y-1">
               <tr><td class="w-24 py-0.5 text-slate-600">Kode / Nomor</td><td class="px-2">:</td><td id="prev-nomor" class="font-bold"></td></tr>
               <tr><td class="py-0.5 text-slate-600">Jenis Surat</td><td class="px-2">:</td><td id="prev-sifat"></td></tr>
               <tr><td class="py-0.5 text-slate-600">Perihal</td><td class="px-2">:</td><td id="prev-perihal" class="font-bold"></td></tr>
               <tr id="prev-lampiran-row" class="hidden"><td class="py-0.5 text-slate-600">Berkas File</td><td class="px-2">:</td><td id="prev-lampiran" class="font-semibold text-unigha-700"></td></tr>
             </table>
-            <div class="text-right"><p>Sigli, <span id="prev-tanggal"></span></p></div>
           </div>
           <div class="text-xs font-sans mb-6">
             <p class="text-slate-600">Yth.</p>
@@ -2436,10 +2436,9 @@
           <div class="text-sm leading-relaxed text-justify space-y-4 mb-12 font-sans">
             <p>Dengan hormat,</p>
             <p id="prev-isi" class="whitespace-pre-line"></p>
-            <p>Demikian surat ini disampaikan, atas perhatian dan kerja sama yang baik diucapkan terima kasih.</p>
           </div>
           <div class="flex justify-end font-sans mt-8">
-            <div class="w-64 text-xs">
+            <div class="w-64 text-xs" style="margin-left: auto; width: 16rem;">
               <p class="font-bold text-slate-800" id="prev-pengirim"></p>
               <div class="h-20"></div>
               <p class="text-[11px] text-unigha-700 font-semibold">Universitas Jabal Ghafur</p>
@@ -7317,7 +7316,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
       document.getElementById('prev-nomor').textContent = isSuratKeluar ? `${s.kodeSurat} • ${s.nomor}` : ([s.id, s.nomor].filter((v, i, a) => v && a.indexOf(v) === i).join(' • ') || '-');
       document.getElementById('prev-sifat').textContent = s.jenis === 'Masuk' ? `Surat Masuk (${s.sifat || 'Biasa'})` : `Surat ${s.jenis}`;
       document.getElementById('prev-perihal').textContent = s.perihal;
-      document.getElementById('prev-tanggal').textContent = s.tanggal;
+      document.getElementById('prev-tanggal').textContent = tglLembar(s.tanggal);
       document.getElementById('prev-tujuan').textContent = s.tujuan || 'Universitas Jabal Ghafur';
       document.getElementById('prev-isi').textContent = s.isi || s.perihal;
       document.getElementById('prev-pengirim').textContent = s.pengirim || 'Pimpinan UNIGHA';
@@ -7515,8 +7514,18 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
           <title>Naskah Dinas UNIGHA (F4)</title>
           <style>
             @page { size: 216mm 330mm; margin: 15mm 18mm 15mm 18mm; }
-            body { margin: 0; padding: 14mm; background: #fff; color: #0f172a; font-family: 'Inter', Arial, sans-serif; }
-            .f4-paper { width: 100%; box-sizing: border-box; }
+            body { margin: 0; padding: 0; background: #fff; color: #0f172a; font-family: Tahoma, Geneva, sans-serif; font-size: 12pt; line-height: 1.5; }
+            table { border-collapse: collapse; }
+            td { padding: 1px 6px 1px 0; vertical-align: top; }
+            p { margin: 0 0 8px; }
+            .hidden { display: none; }
+            .font-bold { font-weight: 700; }
+            .text-justify { text-align: justify; }
+            .whitespace-pre-line { white-space: pre-line; }
+            .mb-4 { margin-bottom: 16px; }
+            .mb-6 { margin-bottom: 24px; }
+            .mt-8 { margin-top: 32px; }
+            .h-20 { height: 80px; }
           </style>
         </head>
         <body>${area.innerHTML}</body>
@@ -7541,6 +7550,10 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
           <style>
             ${F4_WORD_PAGE_CSS}
             body { font-family: 'Tahoma', sans-serif; font-size: 12pt; color: #0f172a; line-height: 1.5; }
+            .hidden { display: none; mso-hide: all; }
+            .whitespace-pre-line { white-space: pre-line; }
+            .text-justify { text-align: justify; }
+            .font-bold { font-weight: 700; }
           </style>
         </head>
         <body><div class="WordSection1">${area.innerHTML}</div></body>
@@ -9279,16 +9292,16 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
       const isi = String(k.isi || k.perihal).replace(/\n?\(Penanggung jawab:[^)]*\)\s*$/, '');
       const br = (a, b) => '<tr><td style="width:90px">' + a + '</td><td style="width:14px">:</td><td>' + b + '</td></tr>';
       const m = modal('<strong>' + (awal === 2 ? 'Lampiran Surat' : 'Surat Permohonan') + '</strong>' +
-        '<div id="x-p1"><div class="x-surat" style="padding-top:12px">' + KOP +
+        '<div id="x-p1"><div style="background:#e2e8f0;padding:12px;margin-top:12px;border-radius:12px"><div class="x-surat" style="width:216mm;max-width:100%;min-height:330mm;margin:0 auto;box-sizing:border-box;padding:clamp(16px,5vw,18mm);background:#fff;box-shadow:0 8px 24px -12px rgba(15,23,42,.4);font-family:Tahoma,Geneva,sans-serif">' + KOP +
+        '<div style="text-align:right">Sigli, ' + tgl + '</div>' +
         '<table style="margin-top:14px">' + br('Nomor', e(k.nomor)) + br('Lampiran', k.adaBerkas ? '1 berkas' : '-') + br('Hal', '<b>' + e(k.perihal) + '</b>') + '</table>' +
         '<p style="margin:16px 0">Kepada Yth.<br><b>' + e(k.tujuan) + '</b><br>di - Tempat</p><p>Dengan hormat,</p>' +
         '<p style="white-space:pre-line;text-align:justify;margin:14px 0">' + e(isi) + '</p>' +
-        '<p>Demikian surat ini disampaikan, atas perhatian dan kerja samanya diucapkan terima kasih.</p>' +
-        '<div style="margin:24px 0 0 auto;width:max-content;max-width:100%">Sigli, ' + tgl + '<br><b>' + e(k.jabatan) + ',</b><div class="x-qr" style="margin:6px 0"></div><b><u>' + e(k.oleh) + '</u></b></div></div>' +
+        '<div style="margin:24px 0 0 auto;width:max-content;max-width:100%"><b>' + e(k.jabatan) + ',</b><div class="x-qr" style="margin:6px 0"></div><b><u>' + e(k.oleh) + '</u></b></div></div></div>' +
         '<button type="button" class="x-btn x-cetak">Cetak / Simpan PDF</button></div>' +
         '<div id="x-p2" style="display:none;padding-top:12px"></div>');
       const q = s => m.querySelector(s);
-      q('.x-box').style.maxWidth = '720px';
+      q('.x-box').style.maxWidth = 'calc(216mm + 64px)';
       q('.x-qr').appendChild(ttd(k).querySelector('img'));
       let dimuat = false;
       const tab = n => {
@@ -9304,7 +9317,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
       q('.x-cetak').onclick = () => {
         const w = window.open('', '_blank');
         if (!w) return showToast('Izinkan pop-up untuk mencetak.');
-        w.document.write('<title>Surat Permohonan</title><body style="font:12pt Tahoma,sans-serif;margin:1.5cm">' + q('.x-surat').innerHTML + '</body>');
+        w.document.write('<!DOCTYPE html><meta charset="utf-8"><title>Surat Permohonan</title><style>@page{size:216mm 330mm;margin:15mm 18mm}body{margin:0;font:12pt/1.5 Tahoma,Geneva,sans-serif;color:#000}td{vertical-align:top}</style><body>' + q('.x-surat').innerHTML + '</body>');
         w.document.close(); setTimeout(() => w.print(), 800);
       };
     }).catch(gagal);
