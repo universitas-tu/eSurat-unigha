@@ -42,6 +42,15 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
     <link rel="manifest" href="/manifest.json">
 <meta name="theme-color" content="#1d4ed8">
+<script>
+  // Ditangkap di awal karena browser bisa mengirimnya sebelum halaman selesai dimuat
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    window.ajakanPasang = e;
+    try { localStorage.removeItem('unigha_terpasang'); } catch (x) {}
+    document.dispatchEvent(new Event('siap-pasang'));
+  });
+</script>
 <link rel="icon" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 
@@ -236,6 +245,17 @@
       #pub-profil, #pub-home-hp { min-width:0; }
     }
   </style>
+<style>
+  #modal-pasang { position:fixed; z-index:60; top:calc(12px + env(safe-area-inset-top, 0px)); right:12px; width:min(300px, calc(100vw - 24px)); padding:16px; border-radius:20px; color:#2b0a3d; background:linear-gradient(135deg,#ffe135,#ff9f1c 55%,#ff5d8f); box-shadow:0 18px 40px -12px rgba(255,93,143,.6); }
+  #modal-pasang[hidden] { display:none; }
+  #judul-pasang { font-weight:800; font-size:15px; }
+  #teks-pasang { font-size:12.5px; margin-top:4px; line-height:1.5; }
+  .aksi-pasang { display:flex; gap:8px; margin-top:12px; }
+  .aksi-pasang button { flex:1; min-height:40px; border-radius:999px; font-size:13px; font-weight:700; cursor:pointer; }
+  #btn-pasang { background:#2b0a3d; color:#fff; }
+  #btn-abaikan { background:#fff; color:#2b0a3d; }
+  .aksi-pasang button:focus-visible { outline:3px solid #1d4ed8; outline-offset:2px; }
+</style>
 </head>
 <body class="bg-slate-50 antialiased selection:bg-unigha-100 selection:text-unigha-900">
   <!-- MODAL KONEKSI SERVER GAS -->
@@ -286,6 +306,14 @@
 
   <!-- VIEW 0: HALAMAN LOGIN -->
   <div id="login-view" class="relative z-10 min-h-screen flex items-center justify-center p-4 sm:p-6">
+    <div id="modal-pasang" role="dialog" aria-labelledby="judul-pasang" hidden>
+      <p id="judul-pasang">Pasang aplikasi E-Surat</p>
+      <p id="teks-pasang">Buka lebih cepat dari layar HP atau desktop Anda.</p>
+      <div class="aksi-pasang">
+        <button type="button" id="btn-pasang">Install</button>
+        <button type="button" id="btn-abaikan">Abaikan</button>
+      </div>
+    </div>
     <div class="w-full max-w-5xl bg-white rounded-3xl shadow-2xl border border-slate-200/80 overflow-hidden grid grid-cols-1 lg:grid-cols-12">
       <div class="lg:col-span-5 hero-gradient text-white p-7 sm:p-9 flex flex-col justify-between relative">
         <div>
@@ -364,10 +392,7 @@
             </div>
 
             <div class="flex items-center justify-between text-xs pt-1">
-              <label class="inline-flex items-center gap-2 text-slate-600 cursor-pointer select-none">
-                <input type="checkbox" id="login-remember" checked class="rounded border-slate-300 text-unigha-600 focus:ring-unigha-500" />
-                <span>Ingat sesi di perangkat ini</span>
-              </label>
+              <span class="text-slate-600">Tetap masuk sampai Anda klik Keluar</span>
               <span class="text-slate-400">Akses berbasis Role</span>
             </div>
 
@@ -2663,18 +2688,12 @@
       }
     }
 
-    function persistSessionUser(user, remember) {
+    // Sesi disimpan permanen sampai pengguna menekan Keluar
+    function persistSessionUser(user) {
       try {
         sessionStorage.removeItem('unigha_session_user');
         localStorage.removeItem('unigha_session_user');
-        if (user) {
-          const serialized = JSON.stringify(user);
-          if (remember) {
-            localStorage.setItem('unigha_session_user', serialized);
-          } else {
-            sessionStorage.setItem('unigha_session_user', serialized);
-          }
-        }
+        if (user) localStorage.setItem('unigha_session_user', JSON.stringify(user));
       } catch (e) {}
     }
 
@@ -2708,7 +2727,6 @@
 
       const username = (document.getElementById('login-username')?.value || '').trim();
       const password = document.getElementById('login-password')?.value || '';
-      const remember = Boolean(document.getElementById('login-remember')?.checked);
       const btn = document.getElementById('btn-login-submit');
 
       if (!username || !password) {
@@ -2773,7 +2791,7 @@
           };
         }
 
-        persistSessionUser(authenticatedUser, remember);
+        persistSessionUser(authenticatedUser);
         document.getElementById('form-login').reset();
         enterBerandaSistem(authenticatedUser, true);
         if (hasBackend()) {
@@ -3063,7 +3081,7 @@
         const akun = daftarAkun.find(u => String(u.username || '').toLowerCase() === String(currentUser.username || '').toLowerCase());
         if (akun && akun.role && akun.role !== currentUser.role) {
           currentUser.role = akun.role;
-          persistSessionUser(currentUser, Boolean(localStorage.getItem('unigha_session_user')));
+          persistSessionUser(currentUser);
         }
       }
 
@@ -3390,7 +3408,7 @@
         daftarAkun[accIdx] = { ...daftarAkun[accIdx], name: currentUser.name, unit: currentUser.unit, username: currentUser.username };
       }
 
-      persistSessionUser(currentUser, Boolean(localStorage.getItem('unigha_session_user')));
+      persistSessionUser(currentUser);
       saveLocal();
       if (hasBackend()) {
         const hasil = await postToGAS({
@@ -3406,7 +3424,7 @@
         });
         if (hasil && hasil.token) {
           currentUser.token = hasil.token;
-          persistSessionUser(currentUser, Boolean(localStorage.getItem('unigha_session_user')));
+          persistSessionUser(currentUser);
         } else if (hasRealAppsScriptRunner()) {
           showToast((hasil && hasil.message) || 'Profil belum tersimpan ke database.');
           return;
@@ -9573,6 +9591,44 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
 google.script.run.withSuccessHandler(function (r) {
   if (!r || r.versi !== '2026-12-26') showToast('Code.gs di server masih versi lama. Deploy ulang dengan New version.');
 }).getInfoPublik();
+</script>
+<script>
+// Modal "Install / Abaikan" di halaman login
+(function () {
+  const modal = document.getElementById('modal-pasang');
+  const teks = document.getElementById('teks-pasang');
+  const tombol = document.getElementById('btn-pasang');
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const baca = (g, k) => { try { return g.getItem(k); } catch (e) { return null; } };
+  const tulis = (g, k) => { try { g.setItem(k, '1'); } catch (e) {} };
+
+  function tampilkan() {
+    const sudahTerpasang = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true || baca(localStorage, 'unigha_terpasang');
+    const diabaikan = baca(sessionStorage, 'unigha_abaikan_pasang');
+    modal.hidden = !!(sudahTerpasang || diabaikan || !(window.ajakanPasang || ios));
+  }
+
+  tombol.onclick = async () => {
+    const ajakan = window.ajakanPasang;
+    if (ajakan) {
+      window.ajakanPasang = null;
+      ajakan.prompt();               // jendela konfirmasi bawaan browser
+      await ajakan.userChoice;
+      modal.hidden = true;
+    } else {
+      // iPhone/iPad tidak mengizinkan instal otomatis
+      teks.textContent = 'Ketuk tombol Bagikan di browser, lalu pilih "Tambah ke Layar Utama".';
+      tombol.hidden = true;
+    }
+  };
+  document.getElementById('btn-abaikan').onclick = () => {
+    tulis(sessionStorage, 'unigha_abaikan_pasang');
+    modal.hidden = true;
+  };
+  window.addEventListener('appinstalled', () => { tulis(localStorage, 'unigha_terpasang'); modal.hidden = true; });
+  document.addEventListener('siap-pasang', tampilkan);
+  tampilkan();
+})();
 </script>
 </body>
 </html>
