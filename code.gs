@@ -59,7 +59,8 @@ const SURAT_HEADERS = [
   'Tanggal', 'Tanggal_Diterima', 'Unit', 'Pengirim', 'Kontak_Pengirim',
   'Tujuan_Unit', 'Perihal', 'Isi_Ringkas', 'Sifat_Surat',
   'Link_Lampiran', 'Disposisi_Ke', 'Status', 'Input_Oleh', 'Timestamp', 'Nama_Lampiran',
-  'Akun_Pengguna'    // kolom Q: Surat Masuk = akun pengirim; Surat Keluar = akun tujuan (Username di sheet Users)
+  'Akun_Pengguna',   // kolom Q: Surat Masuk = akun pengirim; Surat Keluar = akun tujuan (Username di sheet Users), dipisah ';'
+  'Tembusan', 'Catatan_Kirim'
 ];
 
 // Kolom ini boleh dihapus dari sheet; tidak akan dibuat ulang
@@ -182,7 +183,7 @@ function doGet(e) {
  * Fungsi berakhiran "_" bersifat privat: tidak bisa dipanggil dari browser.
  * ============================================================================
  */
-const MASA_SESI_HARI = 7;
+const MASA_SESI_HARI = 3650; // tetap masuk sampai menekan Keluar
 
 function rahasiaSesi_() {
   const props = PropertiesService.getScriptProperties();
@@ -704,11 +705,14 @@ function kontakDenganEmail_(kontak, email) {
 
 /** Nama akun (Username) yang sah untuk kolom Akun_Pengguna: '' bila kosong, null bila tidak ada / bukan akun pengguna. */
 function akunPenggunaValid_(nama) {
-  const t = String(nama || '').trim();
-  if (!t) return '';
-  const akun = cariAkunPengirim_(t);
-  if (!akun || String(akun.Status_Aktif || 'Aktif').trim().toLowerCase() !== 'aktif') return null;
-  return String(akun.Username).trim();
+  const hasil = [];
+  const daftar = String(nama || '').split(';').map(x => x.trim()).filter(Boolean);
+  for (let i = 0; i < daftar.length; i++) {
+    const akun = cariAkunPengirim_(daftar[i]);
+    if (!akun || String(akun.Status_Aktif || 'Aktif').trim().toLowerCase() !== 'aktif') return null;
+    hasil.push(String(akun.Username).trim());
+  }
+  return hasil.join(';');
 }
 
 /** Daftar akun pengguna terdaftar (aktif) untuk pilihan "Kirim ke Akun Pengguna" di aplikasi internal. */
@@ -730,7 +734,7 @@ function daftarAkunPengguna_() {
 function pemilikSurat_(r, sesi) {
   const kecil = v => String(v || '').trim().toLowerCase();
   const nama = kecil(sesi.username), email = kecil(sesi.email), akun = kecil(r.Akun_Pengguna);
-  if (akun && (akun === nama || akun === email)) return true;
+  if (akun.split(';').some(a => a && (a === nama || a === email))) return true;
   // Surat lama atau nama akun sudah diganti: cocokkan "<email>" di akhir catatan portal
   const catatan = kecil(r.Input_Oleh);
   return kecil(r.Jenis) === 'masuk' && catatan.indexOf('pengirim bebas') === 0 && catatan.endsWith('<' + (email || nama) + '>');
@@ -983,6 +987,8 @@ function mapSuratRow_(r, fallbackJenis, fallbackKode) {
     lampiran: String(r.Link_Lampiran || ''),
     lampiranNama: String(r.Nama_Lampiran || ''),
     akunPengguna: String(r.Akun_Pengguna || ''),
+    tembusan: String(r.Tembusan || ''),
+    catatanKirim: String(r.Catatan_Kirim || ''),
     lampiranId: extractDriveFileId_(r.Link_Lampiran),
     disposisiKe: String(r.Disposisi_Ke || ''),
     status: String(r.Status || ''),
@@ -1240,7 +1246,9 @@ function createSurat_(data) {
     Input_Oleh: String(data.inputBy || 'Sistem'),
     Timestamp: nowStr,
     Nama_Lampiran: lampiranNamaAsli,
-    Akun_Pengguna: akunPengguna
+    Akun_Pengguna: akunPengguna,
+    Tembusan: String(data.tembusan || ''),
+    Catatan_Kirim: String(data.catatanKirim || '').slice(0, 500)
   });
 
   sheet.appendRow(newRow);
@@ -1337,7 +1345,9 @@ function updateSurat_(data) {
         Disposisi_Ke: ubah(data.disposisiKe, lama.Disposisi_Ke),
         Status: ubah(data.status, lama.Status),
         Nama_Lampiran: lampiranNama || String(lama.Nama_Lampiran || ''),
-        Akun_Pengguna: akunBaru !== undefined ? akunBaru : String(lama.Akun_Pengguna || '')
+        Akun_Pengguna: akunBaru !== undefined ? akunBaru : String(lama.Akun_Pengguna || ''),
+        Tembusan: String(lama.Tembusan || ''),
+        Catatan_Kirim: String(lama.Catatan_Kirim || '')
       });
 
       if (targetSheetName === currentSheetName) {
@@ -3285,7 +3295,7 @@ function ketSurat(token, noAgenda) {
   if (!r || (sesi.pengirim && !pemilikSurat_(r, sesi))) throw new Error('Surat tidak ditemukan.');
   const users = readSheetObjects_(ss.getSheetByName(SHEET_NAMES.USERS));
   const masuk = sama(r.Jenis, 'Masuk');
-  const akun = users.find(u => masuk ? sama(u.Username, r.Akun_Pengguna || sesi.username)
+  const akun = users.find(u => masuk ? sama(u.Username, String(r.Akun_Pengguna || sesi.username).split(';')[0])
     : (sama(u.Username, r.Input_Oleh) || sama(u.Nama_Lengkap, r.Input_Oleh)));
   return {
     tujuan: String(r.Tujuan_Unit || ''), sifat: String(r.Sifat_Surat || 'Biasa'), adaBerkas: !!extractDriveFileId_(r.Link_Lampiran),
