@@ -9722,7 +9722,8 @@ google.script.run.withSuccessHandler(function (r) {
 
 <!-- ===== TAMBAHAN MOBILE: zoom surat, notifikasi HP, tampilan modern ===== -->
 <style>
-.zm-wrap{overflow:auto;max-width:100%;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch}
+.zm-wrap{overflow:hidden;max-width:100%;touch-action:pan-y;overscroll-behavior:contain}
+.zm-wrap.zm-besar{overflow:auto;touch-action:pan-x pan-y}
 .zm-bar{display:none}
 @media screen and (max-width:1023px){
   .zm-kertas{zoom:var(--z,1);width:816px!important;max-width:none!important;min-height:1247px;padding:68px!important;margin:0!important;box-sizing:border-box}
@@ -9735,6 +9736,9 @@ google.script.run.withSuccessHandler(function (r) {
   #preview-naskah-wrap,#preview-berkas-panel{padding:8px!important}
   #preview-berkas-body{height:auto!important;min-height:70dvh}
   #preview-berkas-body>iframe,#preview-berkas-body>div>iframe{height:75dvh;width:100%}
+  html:has(.x-bg),html:has(#modal-preview:not(.hidden)){overflow:hidden;overscroll-behavior:none}
+  body:has(.x-bg),body:has(#modal-preview:not(.hidden)){overflow:hidden;overscroll-behavior:none}
+  .x-box,#modal-preview{overflow-x:hidden!important;overscroll-behavior:none}
   .x-bg:has(.x-surat){padding:0}
   .x-bg:has(.x-surat) .x-box{max-width:none!important;width:100%;height:100dvh;max-height:100dvh;border-radius:0;padding:12px}
   .x-bg:not(:has(.x-surat)){align-items:flex-end;padding:0}
@@ -9761,19 +9765,19 @@ google.script.run.withSuccessHandler(function (r) {
     el.before(w); w.appendChild(el);
     el.classList.add(kertas ? 'zm-kertas' : 'zm-gambar');
     var z = 1, manual = false, jarak = 0, z0 = 1, tap = 0;
-    var pas = function () { return kertas ? Math.min(1, w.clientWidth / 816) : 1; };
+    var pas = function () { return kertas ? Math.min(1, Math.floor((w.clientWidth - 2) / 816 * 1000) / 1000) : 1; };
     function atur(baru, x, y) {
       baru = Math.max(pas(), Math.min(4, baru));
       var r = w.getBoundingClientRect(), k = baru / z;
       var px = x === undefined ? r.width / 2 : x - r.left;
       var sl = (w.scrollLeft + px) * k - px;
       var geser = y === undefined ? 0 : (y - el.getBoundingClientRect().top) * (k - 1);
-      z = baru; el.style.setProperty('--z', z); w.scrollLeft = sl;
+      z = baru; el.style.setProperty('--z', z); w.classList.toggle('zm-besar', z > pas() + 0.01); w.scrollLeft = sl;
       for (var p = w.parentElement; geser && p; p = p.parentElement) {
         if (p.scrollHeight > p.clientHeight && /auto|scroll/.test(getComputedStyle(p).overflowY)) { p.scrollTop += geser; break; }
       }
     }
-    function reset() { manual = false; z = pas(); el.style.setProperty('--z', z); w.scrollLeft = 0; }
+    function reset() { manual = false; z = pas(); el.style.setProperty('--z', z); w.classList.remove('zm-besar'); w.scrollLeft = 0; }
     var dist = function (t) { return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY); };
     w.addEventListener('touchstart', function (e) { if (e.touches.length === 2) { jarak = dist(e.touches); z0 = z; } }, { passive: true });
     w.addEventListener('touchmove', function (e) {
@@ -9797,7 +9801,7 @@ google.script.run.withSuccessHandler(function (r) {
     });
     w.after(bar);
     var lebar = 0;
-    new ResizeObserver(function () { if (w.clientWidth && w.clientWidth !== lebar) { lebar = w.clientWidth; if (!manual) reset(); } }).observe(w);
+    new ResizeObserver(function () { if (w.clientWidth && Math.abs(w.clientWidth - lebar) > 8) { lebar = w.clientWidth; if (!manual) reset(); } }).observe(w);
   }
 
   // PDF dari server digambar per halaman (iframe PDF tidak tampil di Android)
