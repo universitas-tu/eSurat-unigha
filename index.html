@@ -9719,5 +9719,148 @@ google.script.run.withSuccessHandler(function (r) {
   tampilkan();
 })();
 </script>
+
+<!-- ===== TAMBAHAN MOBILE: zoom surat, notifikasi HP, tampilan modern ===== -->
+<style>
+.zm-wrap{overflow:auto;max-width:100%;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch}
+.zm-bar{display:none}
+@media screen and (max-width:1023px){
+  .zm-kertas{zoom:var(--z,1);width:816px!important;max-width:none!important;min-height:1247px;padding:68px!important;margin:0!important;box-sizing:border-box}
+  .zm-gambar{width:calc(var(--z,1)*100%)!important;max-width:none!important;height:auto!important;display:block}
+  .zm-bar{display:flex;gap:6px;justify-content:center;position:sticky;left:0;bottom:10px;z-index:5;margin:8px 0}
+  .zm-bar button{min-width:44px;height:40px;padding:0 14px;border:0;border-radius:99px;background:#0b1a45;color:#fff;font-weight:700;font-size:13px}
+  #modal-preview{padding:0!important}
+  #modal-preview>div{margin:0!important;border-radius:0!important;border:0;min-height:100dvh}
+  #modal-preview>div>.no-print:first-child{position:sticky;top:0;z-index:10;padding:10px 12px!important}
+  #preview-naskah-wrap,#preview-berkas-panel{padding:8px!important}
+  #preview-berkas-body{height:auto!important;min-height:70dvh}
+  #preview-berkas-body>iframe,#preview-berkas-body>div>iframe{height:75dvh;width:100%}
+  .x-bg:has(.x-surat){padding:0}
+  .x-bg:has(.x-surat) .x-box{max-width:none!important;width:100%;height:100dvh;max-height:100dvh;border-radius:0;padding:12px}
+  .x-bg:not(:has(.x-surat)){align-items:flex-end;padding:0}
+  .x-bg:not(:has(.x-surat)) .x-box{max-width:none!important;border-radius:24px 24px 0 0;max-height:92dvh;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+  input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:16px!important}
+  body{-webkit-tap-highlight-color:transparent}
+  .hp-nav{left:10px!important;right:10px!important;bottom:calc(8px + env(safe-area-inset-bottom))!important;border-radius:24px;border:1px solid #e4eaf6!important;padding:10px 4px!important;box-shadow:0 14px 34px -14px rgba(11,26,69,.4);background:rgba(255,255,255,.95)!important;backdrop-filter:blur(12px)}
+  .hidden .hp-nav{display:none}
+  .hp-nav button.active svg{background:#e0e9ff;border-radius:99px;width:46px;height:28px;padding:3px 11px}
+  #internal-app-layout main .rounded-2xl,#pub-konten .rounded-2xl{border-radius:20px}
+  #internal-app-layout main button,#pub-konten button{min-height:36px}
+}
+@media print{.zm-bar{display:none!important}.zm-kertas{zoom:1!important}}
+</style>
+<script>
+(function () {
+  var hp = window.matchMedia('(max-width:1023px)');
+
+  function pasangZoom(el) {
+    if (el.dataset.zm || !hp.matches) return;
+    el.dataset.zm = 1;
+    var kertas = !/^(IMG|CANVAS)$/.test(el.tagName);
+    var w = document.createElement('div'); w.className = 'zm-wrap';
+    el.before(w); w.appendChild(el);
+    el.classList.add(kertas ? 'zm-kertas' : 'zm-gambar');
+    var z = 1, manual = false, jarak = 0, z0 = 1, tap = 0;
+    var pas = function () { return kertas ? Math.min(1, w.clientWidth / 816) : 1; };
+    function atur(baru, x, y) {
+      baru = Math.max(pas(), Math.min(4, baru));
+      var r = w.getBoundingClientRect(), k = baru / z;
+      var px = x === undefined ? r.width / 2 : x - r.left;
+      var sl = (w.scrollLeft + px) * k - px;
+      var geser = y === undefined ? 0 : (y - el.getBoundingClientRect().top) * (k - 1);
+      z = baru; el.style.setProperty('--z', z); w.scrollLeft = sl;
+      for (var p = w.parentElement; geser && p; p = p.parentElement) {
+        if (p.scrollHeight > p.clientHeight && /auto|scroll/.test(getComputedStyle(p).overflowY)) { p.scrollTop += geser; break; }
+      }
+    }
+    function reset() { manual = false; z = pas(); el.style.setProperty('--z', z); w.scrollLeft = 0; }
+    var dist = function (t) { return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY); };
+    w.addEventListener('touchstart', function (e) { if (e.touches.length === 2) { jarak = dist(e.touches); z0 = z; } }, { passive: true });
+    w.addEventListener('touchmove', function (e) {
+      if (e.touches.length !== 2 || !jarak) return;
+      e.preventDefault(); manual = true;
+      var t = e.touches;
+      atur(z0 * dist(t) / jarak, (t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2);
+    }, { passive: false });
+    w.addEventListener('touchend', function (e) {
+      if (jarak) { if (e.touches.length < 2) jarak = 0; return; }
+      var kini = Date.now(), t = e.changedTouches[0];
+      if (kini - tap < 300) { e.preventDefault(); if (z > pas() * 1.2) reset(); else { manual = true; atur(pas() * 2.2, t.clientX, t.clientY); } tap = 0; }
+      else tap = kini;
+    }, { passive: false });
+    var bar = document.createElement('div'); bar.className = 'zm-bar no-print';
+    [['\u2212', 'Perkecil', function () { manual = true; atur(z / 1.3); }],
+     ['Pas layar', 'Sesuaikan dengan layar', reset],
+     ['+', 'Perbesar', function () { manual = true; atur(z * 1.3); }]].forEach(function (b) {
+      var t = document.createElement('button'); t.type = 'button'; t.textContent = b[0];
+      t.setAttribute('aria-label', b[1]); t.onclick = b[2]; bar.appendChild(t);
+    });
+    w.after(bar);
+    var lebar = 0;
+    new ResizeObserver(function () { if (w.clientWidth && w.clientWidth !== lebar) { lebar = w.clientWidth; if (!manual) reset(); } }).observe(w);
+  }
+
+  // PDF dari server digambar per halaman (iframe PDF tidak tampil di Android)
+  async function gambarPdf(frame) {
+    var kotak = document.createElement('div'); kotak.textContent = 'Menyiapkan berkas...';
+    var url = frame.src; frame.replaceWith(kotak);
+    try {
+      var data = await (await fetch(url)).arrayBuffer();
+      var dasar = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+      if (!window.pdfjsLib) await new Promise(function (ok, no) {
+        var s = document.createElement('script'); s.src = dasar + 'pdf.min.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s);
+      });
+      pdfjsLib.GlobalWorkerOptions.workerSrc = dasar + 'pdf.worker.min.js';
+      var doc = await pdfjsLib.getDocument({ data: data, isEvalSupported: false }).promise;
+      kotak.textContent = '';
+      for (var n = 1; n <= Math.min(doc.numPages, 20); n++) {
+        var hal = await doc.getPage(n), v = hal.getViewport({ scale: 2 }), c = document.createElement('canvas');
+        c.width = v.width; c.height = v.height; c.style.cssText = 'width:100%;margin-bottom:8px';
+        kotak.appendChild(c);
+        await hal.render({ canvasContext: c.getContext('2d'), viewport: v }).promise;
+        pasangZoom(c);
+      }
+    } catch (e) { kotak.textContent = 'Berkas gagal dimuat. Gunakan "Buka di tab baru".'; }
+  }
+
+  function pindai() {
+    if (!hp.matches) return;
+    document.querySelectorAll('.f4-paper, .x-surat').forEach(pasangZoom);
+    document.querySelectorAll('#preview-berkas-body img, .x-box img[alt="Lampiran surat"]').forEach(pasangZoom);
+    document.querySelectorAll('.x-box canvas[style*="width"]').forEach(function (c) { if (!c.closest('.x-qr')) pasangZoom(c); });
+    document.querySelectorAll('#preview-berkas-body iframe[src^="blob:"]').forEach(gambarPdf);
+  }
+  new MutationObserver(pindai).observe(document.body, { childList: true, subtree: true });
+  pindai();
+
+  // Di HP, berkas Drive langsung dimuat lewat server agar bisa dizoom
+  var siapkan = setupPreviewBerkas;
+  setupPreviewBerkas = function (s) {
+    siapkan(s);
+    var id = hp.matches && driveFileId(s.lampiran);
+    if (id) muatBerkasLangsung(id);
+  };
+
+  // Notifikasi di panel HP: satu kartu per surat, ketuk untuk membuka aplikasi
+  var urut = 0;
+  tampilSistem = async function (isi, tag) {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    var daftar = String(isi).split('\n');
+    try {
+      var reg = swSiap && await swSiap;
+      for (var i = 0; i < daftar.length; i++) {
+        var opsi = { body: daftar[i] + '\nKetuk untuk membuka surat', tag: tag + '-' + Date.now() + '-' + (++urut), vibrate: [300, 150, 300], data: { url: location.href } };
+        if (reg) await reg.showNotification('Anda menerima surat \u2709\uFE0F', opsi);
+        else { var n = new Notification('Anda menerima surat \u2709\uFE0F', opsi); n.onclick = function () { window.focus(); this.close(); }; }
+      }
+    } catch (e) {}
+  };
+  var umumkan = umumkanSurat;
+  umumkanSurat = function (pesan, ulang) {
+    umumkan(pesan, ulang);
+    if (!ulang && pesan.length) tampilSistem(pesan.slice(0, 3).join('\n'), 'unigha-pengirim');
+  };
+})();
+</script>
 </body>
 </html>
