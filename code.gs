@@ -159,7 +159,7 @@ function doPost(e) {
     // Hanya fungsi berikut yang boleh dipanggil dari luar
     const boleh = { api, authenticateUser, kirimSuratPublik, cekStatusPublik, getInfoPublik,
       getWebAppUrl, daftarPengirim, masukPengirim, suratSayaPengirim, ambilLampiranSaya,
-      hadirPengirim, mintaKodeSandi, gantiSandi, ketSurat, profilPengirim };
+      hadirPengirim, mintaKodeSandi, gantiSandi, ketSurat, profilPengirim, infoPush, daftarPerangkat };
     if (!Object.prototype.hasOwnProperty.call(boleh, req.rpc)) throw new Error('Perintah tidak dikenali.');
     const hasil = boleh[req.rpc].apply(null, req.args || []);
     out = { ok: true, hasil: hasil === undefined ? null : hasil };
@@ -1263,7 +1263,7 @@ function createSurat_(data) {
   appendNotification_(ss, notifTitle, notifDesc);
   const masuk = jenis.toLowerCase() === 'masuk';
   if (masuk || akunPengguna) {
-    emailSuratMasuk_(ss, { tujuan: masuk ? data.tujuan : '', akun: masuk ? '' : akunPengguna, perihal: data.perihal, dari: masuk ? data.pengirim : 'Universitas Jabal Ghafur', agenda: noAgenda });
+    pushSuratMasuk_(ss, { sifat: data.sifat, tujuan: masuk ? data.tujuan : '', akun: masuk ? '' : akunPengguna, perihal: data.perihal, dari: masuk ? data.pengirim : 'Universitas Jabal Ghafur', agenda: noAgenda });
   }
 
   return {
@@ -1480,7 +1480,7 @@ function addDisposisi_(disp) {
     });
   }
 
-  emailSuratMasuk_(ss, { tujuan: ditujukan, disposisi: true, perihal: perihal, dari: asalSurat, agenda: noAgenda });
+  pushSuratMasuk_(ss, { sifat: sifat, tujuan: ditujukan, disposisi: true, perihal: perihal, dari: asalSurat, agenda: noAgenda });
   appendNotification_(ss, 'Disposisi Diteruskan', 'Surat "' + perihal + '" diteruskan ke ' + ditujukan + '.');
 
   return {
@@ -3327,35 +3327,81 @@ function profilPengirim(token, data) {
   return { nama: String(a.Nama_Lengkap), unit: String(a.Jabatan_Unit), email: sesi.email, foto: String(a.Foto || '') };
 }
 
+// ===== Notifikasi HP (Firebase Cloud Messaging), hanya untuk akun terdaftar =====
+// Script Properties: FCM_CONFIG (isi firebaseConfig), FCM_VAPID, FCM_SERVICE_ACCOUNT (isi file JSON)
+function infoPush() {
+  const p = PropertiesService.getScriptProperties();
+  const teks = p.getProperty('FCM_CONFIG') || '', config = {};
+  teks.replace(/["']?(apiKey|projectId|messagingSenderId|appId)["']?\s*:\s*["']([^"']+)["']/g, (m, k, v) => { config[k] = v; });
+  const vapid = String(p.getProperty('FCM_VAPID') || '').trim();
+  return config.appId && vapid ? { config: config, vapid: vapid } : null;
+}
+
+/** Mengikat HP ke akun yang sedang login (atau melepasnya saat logout). */
+function daftarPerangkat(token, fcmToken, lepas) {
+  const sesi = cekSesi_(token);
+  const t = String(fcmToken || '');
+  if (!sesi || t.length < 20 || t.length > 500) return false;
+  const p = PropertiesService.getScriptProperties();
+  const kunci = 'HP_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, t));
+  if (lepas) p.deleteProperty(kunci);
+  else p.setProperty(kunci, JSON.stringify({ u: sesi.username.toLowerCase(), t: t }));
+  return true;
+}
+
+function aksesFcm_(sa) {
+  const cache = CacheService.getScriptCache();
+  const lama = cache.get('FCM_AKSES');
+  if (lama) return lama;
+  const b64 = o => Utilities.base64EncodeWebSafe(JSON.stringify(o)).replace(/=+$/, '');
+  const now = Math.floor(Date.now() / 1000);
+  const isi = b64({ alg: 'RS256', typ: 'JWT' }) + '.' + b64({ iss: sa.client_email,
+    scope: 'https://www.googleapis.com/auth/firebase.messaging', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 });
+  const ttd = Utilities.base64EncodeWebSafe(Utilities.computeRsaSha256Signature(isi, sa.private_key)).replace(/=+$/, '');
+  const r = UrlFetchApp.fetch('https://oauth2.googleapis.com/token', { method: 'post',
+    payload: { grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: isi + '.' + ttd } });
+  const akses = JSON.parse(r.getContentText()).access_token;
+  cache.put('FCM_AKSES', akses, 3300);
+  return akses;
+}
+
 /**
- * Pemberitahuan ke HP lewat email (muncul di panel notifikasi Gmail, walau aplikasi tertutup).
- * Surat masuk: Administrator, Operator, dan Pimpinan yang dituju. Disposisi: hanya Pimpinan yang dituju.
- * Surat keluar: akun tujuan. Kegagalan email tidak membatalkan penyimpanan surat.
+ * Surat masuk: Administrator, Operator, dan Pimpinan yang dituju. Disposisi: Pimpinan yang dituju.
+ * Surat keluar: akun tujuan. Kegagalan notifikasi tidak membatalkan penyimpanan surat.
  */
-function emailSuratMasuk_(ss, s) {
+function pushSuratMasuk_(ss, s) {
   try {
-    const tujuanEmail = {};
+    const p = PropertiesService.getScriptProperties();
+    const sa = JSON.parse(p.getProperty('FCM_SERVICE_ACCOUNT') || 'null');
+    if (!sa) return;
+    const akun = {};
     readSheetObjects_(ss.getSheetByName(SHEET_NAMES.USERS)).forEach(u => {
       if (String(u.Status_Aktif || 'Aktif').trim().toLowerCase() !== 'aktif') return;
+      const nama = String(u.Username || '').trim().toLowerCase();
       const peran = String(u.Role || '').trim().toLowerCase();
-      const dituju = milikPimpinan_({ unit: String(u.Jabatan_Unit || ''), nama: String(u.Nama_Lengkap || '') }, s.tujuan);
       let kirim;
-      if (s.akun) kirim = String(u.Username || '').trim().toLowerCase() === String(s.akun).trim().toLowerCase();
-      else if (peran === 'user pimpinan') kirim = dituju;
+      if (s.akun) kirim = nama === String(s.akun).trim().toLowerCase();
+      else if (peran === 'user pimpinan') kirim = milikPimpinan_({ unit: String(u.Jabatan_Unit || ''), nama: String(u.Nama_Lengkap || '') }, s.tujuan);
       else kirim = !s.disposisi && (peran === 'administrator' || peran === 'operator');
-      const email = kirim ? emailAkun_(u) : '';
-      if (email) tujuanEmail[email] = true;
+      if (kirim) akun[nama] = true;
     });
-    const url = urlWebApp_();
-    const judul = 'Anda menerima surat: ' + String(s.perihal || '').replace(/[\r\n]+/g, ' ').slice(0, 100);
-    const teks = 'Dari: ' + (s.dari || '-') + '\nNo. Agenda: ' + s.agenda + '\n\nBuka surat: ' + url;
-    const html = '<p>Dari: <b>' + escHtml_(s.dari || '-') + '</b><br>Perihal: ' + escHtml_(s.perihal || '-') +
-      '<br>No. Agenda: ' + escHtml_(s.agenda) + '</p><p><a href="' + escHtml_(url) + '">Buka E-Surat UNIGHA</a></p>';
-    Object.keys(tujuanEmail).forEach(email => {
-      try { MailApp.sendEmail({ to: email, subject: judul, body: teks, htmlBody: html, name: 'E-Surat UNIGHA' }); }
-      catch (e) { console.warn('Email notifikasi gagal: ' + e.message); }
-    });
+    const rahasia = String(s.sifat || '').trim().toLowerCase() === 'rahasia';
+    const isi = rahasia ? 'Surat bersifat rahasia. Ketuk untuk membuka.'
+      : String((s.dari || '') + ': ' + (s.perihal || '')).slice(0, 180);
+    const semua = p.getProperties();
+    const tujuan = Object.keys(semua).filter(k => k.indexOf('HP_') === 0)
+      .map(k => ({ kunci: k, data: JSON.parse(semua[k]) })).filter(x => akun[x.data.u]);
+    if (!tujuan.length) return;
+    const akses = aksesFcm_(sa);
+    const hasil = UrlFetchApp.fetchAll(tujuan.map(x => ({
+      url: 'https://fcm.googleapis.com/v1/projects/' + sa.project_id + '/messages:send',
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { Authorization: 'Bearer ' + akses },
+      payload: JSON.stringify({ message: { token: x.data.t, webpush: { headers: { Urgency: 'high' } },
+        data: { judul: 'Anda menerima surat \u2709\uFE0F', isi: isi, agenda: String(s.agenda) } } })
+    })));
+    hasil.forEach((r, i) => { if (r.getResponseCode() === 404) p.deleteProperty(tujuan[i].kunci); });
   } catch (e) {
-    console.warn('Notifikasi email dilewati: ' + e.message);
+    console.warn('Notifikasi HP dilewati: ' + e.message);
   }
 }
