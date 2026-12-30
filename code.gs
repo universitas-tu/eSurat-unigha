@@ -278,7 +278,7 @@ function api(token, nama, args) {
     deleteSurat: () => deleteSurat_(a[0], a[1], a[2]),
     addDisposisi: () => addDisposisi_(a[0]),
     getLampiranData: () => getLampiranData_(a[0]),
-    markAllNotifRead: () => markAllNotifRead_(),
+    markAllNotifRead: () => ({ status: 'success' }), // status dibaca disimpan di HP masing-masing akun
     saveUser: () => {
       if (a[0] && a[0].profil) return simpanProfil_(sesi, a[0]);
       hanyaAdmin();
@@ -306,7 +306,10 @@ function api(token, nama, args) {
     syncRekapDanaManual: () => syncRekapDanaManual_()
   };
   if (!Object.prototype.hasOwnProperty.call(daftar, nama)) throw new Error('Perintah tidak dikenali.');
-  return daftar[nama]();
+  const lama = nama === 'deleteSurat' ? cariSurat_(a[0]) : null;
+  const hasil = daftar[nama]();
+  if (hasil && hasil.status === 'success') kabariPerubahan_(nama, sesi, a[0], lama);
+  return hasil;
 }
 
 // ===== Kehadiran: akun aktif/online =====
@@ -470,7 +473,8 @@ function getInitialDataPimpinan_(sesi) {
     statistik: [],
     disposisi: data.disposisi.filter(d => ids[d.idSurat] || ids[d.noAgenda]),
     users: data.users.filter(u => String(u.username).toLowerCase() === sesi.username.toLowerCase()),
-    notif: data.notif,
+    notif: data.notif.filter(n => Object.keys(ids).some(id => String(n.desc).indexOf('[' + id + ']') > -1)),
+
     keuangan: kosong
   }));
 }
@@ -1263,7 +1267,7 @@ function createSurat_(data) {
   appendNotification_(ss, notifTitle, notifDesc);
   const masuk = jenis.toLowerCase() === 'masuk';
   if (masuk || akunPengguna) {
-    pushSuratMasuk_(ss, { sifat: data.sifat, tujuan: masuk ? data.tujuan : '', akun: masuk ? '' : akunPengguna, perihal: data.perihal, dari: masuk ? data.pengirim : 'Universitas Jabal Ghafur', agenda: noAgenda });
+    pushSuratMasuk_(ss, { sifat: data.sifat, tujuan: masuk ? data.tujuan : '', akun: masuk ? '' : akunPengguna, hanyaAkun: !masuk, perihal: data.perihal, dari: masuk ? data.pengirim : 'Universitas Jabal Ghafur', agenda: noAgenda });
   }
 
   return {
@@ -1481,7 +1485,7 @@ function addDisposisi_(disp) {
   }
 
   pushSuratMasuk_(ss, { sifat: sifat, tujuan: ditujukan, disposisi: true, perihal: perihal, dari: asalSurat, agenda: noAgenda });
-  appendNotification_(ss, 'Disposisi Diteruskan', 'Surat "' + perihal + '" diteruskan ke ' + ditujukan + '.');
+  appendNotification_(ss, 'Disposisi Diteruskan', '[' + noAgenda + '] Surat "' + perihal + '" diteruskan ke ' + ditujukan + '.');
 
   return {
     status: 'success',
@@ -3380,7 +3384,10 @@ function pushSuratMasuk_(ss, s) {
       const nama = String(u.Username || '').trim().toLowerCase();
       const peran = String(u.Role || '').trim().toLowerCase();
       let kirim;
-      if (s.akun) kirim = nama === String(s.akun).trim().toLowerCase();
+      const pemilik = String(s.akun || '').toLowerCase().split(';').map(x => x.trim()).filter(Boolean);
+      if (nama === String(s.kecuali || '').toLowerCase()) return;
+      if (pemilik.indexOf(nama) > -1 || pemilik.indexOf(emailAkun_(u)) > -1) kirim = true;
+      else if (s.hanyaAkun) kirim = false;
       else if (peran === 'user pimpinan') kirim = milikPimpinan_({ unit: String(u.Jabatan_Unit || ''), nama: String(u.Nama_Lengkap || '') }, s.tujuan);
       else kirim = !s.disposisi && (peran === 'administrator' || peran === 'operator');
       if (kirim) akun[nama] = true;
@@ -3398,10 +3405,42 @@ function pushSuratMasuk_(ss, s) {
       method: 'post', contentType: 'application/json', muteHttpExceptions: true,
       headers: { Authorization: 'Bearer ' + akses },
       payload: JSON.stringify({ message: { token: x.data.t, webpush: { headers: { Urgency: 'high' } },
-        data: { judul: 'Anda menerima surat \u2709\uFE0F', isi: isi, agenda: String(s.agenda) } } })
+        data: { judul: s.judul || 'Anda menerima surat \u2709\uFE0F', isi: isi, agenda: String(s.agenda) } } })
     })));
     hasil.forEach((r, i) => { if (r.getResponseCode() === 404) p.deleteProperty(tujuan[i].kunci); });
   } catch (e) {
     console.warn('Notifikasi HP dilewati: ' + e.message);
+  }
+}
+
+function cariSurat_(id) {
+  const ss = getDatabaseSpreadsheet_();
+  const nama = getAllSuratSheetNames_();
+  for (let i = 0; i < nama.length; i++) {
+    const r = readSheetObjects_(ss.getSheetByName(nama[i])).find(x => String(x.No_Agenda).trim() === String(id || '').trim());
+    if (r) return r;
+  }
+  return null;
+}
+
+/** Lonceng dan notifikasi HP saat surat diubah, dihapus, atau didisposisikan. */
+function kabariPerubahan_(aksi, sesi, data, lama) {
+  try {
+    if (['updateSurat', 'deleteSurat', 'addDisposisi'].indexOf(aksi) < 0) return;
+    const id = aksi === 'deleteSurat' ? data : (data.id || data.idSurat || data.noAgenda);
+    const r = lama || cariSurat_(id);
+    if (!r) return;
+    const ss = getDatabaseSpreadsheet_();
+    const judul = aksi === 'deleteSurat' ? 'Surat Dihapus' : aksi === 'updateSurat' ? 'Surat Diperbarui' : 'Status Surat Anda Diperbarui';
+    const pesan = { judul: judul, agenda: r.No_Agenda, perihal: r.Perihal, dari: r.Pengirim, sifat: r.Sifat_Surat,
+      akun: r.Akun_Pengguna, tujuan: [r.Tujuan_Unit, r.Disposisi_Ke].join(';'), kecuali: sesi.username };
+    if (aksi === 'addDisposisi') {
+      pesan.hanyaAkun = true; // Pimpinan yang dituju sudah diberi tahu oleh addDisposisi_
+    } else {
+      appendNotification_(ss, judul, '[' + r.No_Agenda + '] ' + r.Perihal + ' (Oleh: ' + (sesi.nama || sesi.username) + ')');
+    }
+    pushSuratMasuk_(ss, pesan);
+  } catch (e) {
+    console.warn('Kabar perubahan dilewati: ' + e.message);
   }
 }
