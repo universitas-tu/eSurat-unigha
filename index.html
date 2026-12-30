@@ -9726,7 +9726,7 @@ google.script.run.withSuccessHandler(function (r) {
 .zm-wrap.zm-besar{overflow:auto;touch-action:pan-x pan-y}
 .zm-bar{display:none}
 @media screen and (max-width:1023px){
-  .zm-kertas{zoom:var(--z,1);width:816px!important;max-width:none!important;min-height:1247px;padding:68px!important;margin:0!important;box-sizing:border-box}
+  .zm-kertas{width:816px!important;max-width:none!important;min-height:1247px;padding:68px!important;box-sizing:border-box;transform:scale(var(--z,1));transform-origin:0 0}
   .zm-gambar{width:calc(var(--z,1)*100%)!important;max-width:none!important;height:auto!important;display:block}
   .zm-bar{display:flex;gap:6px;justify-content:center;position:sticky;left:0;bottom:10px;z-index:5;margin:8px 0}
   .zm-bar button{min-width:44px;height:40px;padding:0 14px;border:0;border-radius:99px;background:#0b1a45;color:#fff;font-weight:700;font-size:13px}
@@ -9751,7 +9751,7 @@ google.script.run.withSuccessHandler(function (r) {
   #internal-app-layout main .rounded-2xl,#pub-konten .rounded-2xl{border-radius:20px}
   #internal-app-layout main button,#pub-konten button{min-height:36px}
 }
-@media print{.zm-bar{display:none!important}.zm-kertas{zoom:1!important}}
+@media print{.zm-bar{display:none!important}.zm-kertas{transform:none!important;margin:0!important}}
 </style>
 <script>
 (function () {
@@ -9766,18 +9766,22 @@ google.script.run.withSuccessHandler(function (r) {
     el.classList.add(kertas ? 'zm-kertas' : 'zm-gambar');
     var z = 1, manual = false, jarak = 0, z0 = 1, tap = 0;
     var pas = function () { return kertas ? Math.min(1, Math.floor((w.clientWidth - 2) / 816 * 1000) / 1000) : 1; };
+    function terapkan() {
+      el.style.setProperty('--z', z);
+      if (kertas) el.style.margin = '0 ' + (816 * (z - 1)) + 'px ' + (el.offsetHeight * (z - 1)) + 'px 0';
+    }
     function atur(baru, x, y) {
-      baru = Math.max(pas(), Math.min(4, baru));
+      baru = Math.max(pas(), Math.min(pas() * 4, baru));
       var r = w.getBoundingClientRect(), k = baru / z;
       var px = x === undefined ? r.width / 2 : x - r.left;
       var sl = (w.scrollLeft + px) * k - px;
       var geser = y === undefined ? 0 : (y - el.getBoundingClientRect().top) * (k - 1);
-      z = baru; el.style.setProperty('--z', z); w.classList.toggle('zm-besar', z > pas() + 0.01); w.scrollLeft = sl;
+      z = baru; terapkan(); w.classList.toggle('zm-besar', z > pas() + 0.01); w.scrollLeft = sl;
       for (var p = w.parentElement; geser && p; p = p.parentElement) {
         if (p.scrollHeight > p.clientHeight && /auto|scroll/.test(getComputedStyle(p).overflowY)) { p.scrollTop += geser; break; }
       }
     }
-    function reset() { manual = false; z = pas(); el.style.setProperty('--z', z); w.classList.remove('zm-besar'); w.scrollLeft = 0; }
+    function reset() { manual = false; z = pas(); terapkan(); w.classList.remove('zm-besar'); w.scrollLeft = 0; }
     var dist = function (t) { return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY); };
     w.addEventListener('touchstart', function (e) { if (e.touches.length === 2) { jarak = dist(e.touches); z0 = z; } }, { passive: true });
     w.addEventListener('touchmove', function (e) {
@@ -9802,6 +9806,7 @@ google.script.run.withSuccessHandler(function (r) {
     w.after(bar);
     var lebar = 0;
     new ResizeObserver(function () { if (w.clientWidth && Math.abs(w.clientWidth - lebar) > 8) { lebar = w.clientWidth; if (!manual) reset(); } }).observe(w);
+    if (kertas) new ResizeObserver(terapkan).observe(el);
   }
 
   // PDF dari server digambar per halaman (iframe PDF tidak tampil di Android)
