@@ -8695,8 +8695,9 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
         daftarAkun = data.users;
         hasAny = true;
       }
-      if (Array.isArray(data.notifications)) {
-        daftarNotif = data.notifications;
+      const notifServer = data.notifications || data.notif;
+      if (Array.isArray(notifServer)) {
+        daftarNotif = tandaiDibaca(notifServer);
         hasAny = true;
       }
       if (data.keuangan && typeof data.keuangan === 'object') {
@@ -9916,6 +9917,53 @@ google.script.run.withSuccessHandler(function (r) {
   var lokal = tampilSistem;
   tampilSistem = function () { return terikat ? Promise.resolve() : lokal.apply(this, arguments); };
   setInterval(daftar, 5000);
+})();
+</script>
+
+<script>
+// Status "sudah dibaca" lonceng disimpan per akun di HP ini
+function tandaiDibaca(baru) {
+  var kunci = 'unigha_dibaca_' + (currentUser ? currentUser.username : ''), k = function (n) { return [n.title, n.desc, n.time].join('|'); };
+  var simpan = null;
+  try { simpan = JSON.parse(localStorage.getItem(kunci)); } catch (e) {}
+  var dibaca = new Set(simpan || baru.map(k));
+  daftarNotif.forEach(function (n) { if (n.read) dibaca.add(k(n)); });
+  baru.forEach(function (n) { n.read = dibaca.has(k(n)); });
+  try { localStorage.setItem(kunci, JSON.stringify(Array.from(dibaca).slice(-500))); } catch (e) {}
+  return baru;
+}
+// Lonceng untuk akun Portal Pengirim
+(function () {
+  var b = document.createElement('button'), kotak = document.createElement('div');
+  b.type = 'button'; b.setAttribute('aria-label', 'Notifikasi');
+  b.style.cssText = 'position:fixed;top:calc(10px + env(safe-area-inset-top,0px));right:12px;z-index:90;min-width:46px;height:46px;border-radius:99px;border:1px solid #e4eaf6;background:#fff;font-size:18px;box-shadow:0 8px 20px -10px rgba(11,26,69,.5);display:none';
+  kotak.style.cssText = 'position:fixed;top:calc(62px + env(safe-area-inset-top,0px));right:12px;z-index:90;width:min(320px,calc(100vw - 24px));max-height:60vh;overflow:auto;background:#fff;color:#0f172a;border-radius:18px;border:1px solid #e4eaf6;box-shadow:0 20px 45px -20px rgba(11,26,69,.55);padding:6px 14px;font-size:13px;display:none';
+  document.body.append(b, kotak);
+  var baru = 0;
+  var kunci = function () { var a = bacaSesiPengirim(); return a && 'unigha_lonceng_' + a.email; };
+  var baca = function () { try { return JSON.parse(localStorage.getItem(kunci())) || []; } catch (e) { return []; } };
+  function gambar() {
+    var tampil = !currentUser && !!kunci();
+    b.style.display = tampil ? '' : 'none';
+    if (!tampil) kotak.style.display = 'none';
+    b.textContent = '\uD83D\uDD14' + (baru ? ' ' + baru : '');
+  }
+  b.onclick = function () {
+    if (kotak.style.display !== 'none') { kotak.style.display = 'none'; return; }
+    var d = baca();
+    kotak.innerHTML = d.length ? d.map(function (p) { return '<p style="padding:8px 0;border-bottom:1px solid #eef2fb">' + escapeHtml(p) + '</p>'; }).join('') : '<p style="padding:8px 0">Belum ada notifikasi.</p>';
+    kotak.style.display = ''; baru = 0; gambar();
+  };
+  var umum = umumkanSurat;
+  umumkanSurat = function (pesan, ulang) {
+    if (!ulang && pesan.length && kunci()) {
+      baru += pesan.length;
+      try { localStorage.setItem(kunci(), JSON.stringify(pesan.concat(baca()).slice(0, 30))); } catch (e) {}
+      gambar();
+    }
+    return umum.apply(this, arguments);
+  };
+  setInterval(gambar, 2000);
 })();
 </script>
 </body>
