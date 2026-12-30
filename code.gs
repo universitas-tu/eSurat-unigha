@@ -1261,6 +1261,10 @@ function createSurat_(data) {
     : ('Surat Keluar Baru (' + kodeSurat + ')');
   const notifDesc = '[' + noAgenda + '] ' + nomor + ' - ' + (data.perihal || '') + ' [' + targetSheetName + '] (Oleh: ' + (data.inputBy || 'Sistem') + ')';
   appendNotification_(ss, notifTitle, notifDesc);
+  const masuk = jenis.toLowerCase() === 'masuk';
+  if (masuk || akunPengguna) {
+    emailSuratMasuk_(ss, { tujuan: masuk ? data.tujuan : '', akun: masuk ? '' : akunPengguna, perihal: data.perihal, dari: masuk ? data.pengirim : 'Universitas Jabal Ghafur', agenda: noAgenda });
+  }
 
   return {
     status: 'success',
@@ -1476,6 +1480,7 @@ function addDisposisi_(disp) {
     });
   }
 
+  emailSuratMasuk_(ss, { tujuan: ditujukan, disposisi: true, perihal: perihal, dari: asalSurat, agenda: noAgenda });
   appendNotification_(ss, 'Disposisi Diteruskan', 'Surat "' + perihal + '" diteruskan ke ' + ditujukan + '.');
 
   return {
@@ -3320,4 +3325,37 @@ function profilPengirim(token, data) {
   }
   const a = cariAkun_(sesi.username);
   return { nama: String(a.Nama_Lengkap), unit: String(a.Jabatan_Unit), email: sesi.email, foto: String(a.Foto || '') };
+}
+
+/**
+ * Pemberitahuan ke HP lewat email (muncul di panel notifikasi Gmail, walau aplikasi tertutup).
+ * Surat masuk: Administrator, Operator, dan Pimpinan yang dituju. Disposisi: hanya Pimpinan yang dituju.
+ * Surat keluar: akun tujuan. Kegagalan email tidak membatalkan penyimpanan surat.
+ */
+function emailSuratMasuk_(ss, s) {
+  try {
+    const tujuanEmail = {};
+    readSheetObjects_(ss.getSheetByName(SHEET_NAMES.USERS)).forEach(u => {
+      if (String(u.Status_Aktif || 'Aktif').trim().toLowerCase() !== 'aktif') return;
+      const peran = String(u.Role || '').trim().toLowerCase();
+      const dituju = milikPimpinan_({ unit: String(u.Jabatan_Unit || ''), nama: String(u.Nama_Lengkap || '') }, s.tujuan);
+      let kirim;
+      if (s.akun) kirim = String(u.Username || '').trim().toLowerCase() === String(s.akun).trim().toLowerCase();
+      else if (peran === 'user pimpinan') kirim = dituju;
+      else kirim = !s.disposisi && (peran === 'administrator' || peran === 'operator');
+      const email = kirim ? emailAkun_(u) : '';
+      if (email) tujuanEmail[email] = true;
+    });
+    const url = urlWebApp_();
+    const judul = 'Anda menerima surat: ' + String(s.perihal || '').replace(/[\r\n]+/g, ' ').slice(0, 100);
+    const teks = 'Dari: ' + (s.dari || '-') + '\nNo. Agenda: ' + s.agenda + '\n\nBuka surat: ' + url;
+    const html = '<p>Dari: <b>' + escHtml_(s.dari || '-') + '</b><br>Perihal: ' + escHtml_(s.perihal || '-') +
+      '<br>No. Agenda: ' + escHtml_(s.agenda) + '</p><p><a href="' + escHtml_(url) + '">Buka E-Surat UNIGHA</a></p>';
+    Object.keys(tujuanEmail).forEach(email => {
+      try { MailApp.sendEmail({ to: email, subject: judul, body: teks, htmlBody: html, name: 'E-Surat UNIGHA' }); }
+      catch (e) { console.warn('Email notifikasi gagal: ' + e.message); }
+    });
+  } catch (e) {
+    console.warn('Notifikasi email dilewati: ' + e.message);
+  }
 }
