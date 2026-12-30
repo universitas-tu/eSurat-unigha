@@ -9866,5 +9866,52 @@ google.script.run.withSuccessHandler(function (r) {
   };
 })();
 </script>
+
+<script>
+// Daftarkan HP ini ke akun yang sedang login agar menerima notifikasi walau aplikasi tertutup
+(function () {
+  var fcm = '', terikat = '', sibuk = false, info;
+  var panggil = function (nama) {
+    var a = [].slice.call(arguments, 1);
+    return new Promise(function (ok, no) { var r = google.script.run.withSuccessHandler(ok).withFailureHandler(no); r[nama].apply(r, a); });
+  };
+  var sesi = function () { var p = currentUser || bacaSesiPengirim(); return p && p.token; };
+  var muat = function (src) {
+    return new Promise(function (ok, no) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+  };
+  async function daftar() {
+    var t = sesi();
+    if (sibuk || !t || t === terikat || !('Notification' in window) || Notification.permission !== 'granted') return;
+    sibuk = true;
+    try {
+      if (info === undefined) info = await panggil('infoPush');
+      var reg = info && swSiap && await swSiap;
+      if (reg) {
+        if (!window.firebase) {
+          var d = 'https://www.gstatic.com/firebasejs/10.12.2/';
+          await muat(d + 'firebase-app-compat.js'); await muat(d + 'firebase-messaging-compat.js');
+        }
+        if (!firebase.apps.length) firebase.initializeApp(info.config);
+        fcm = await firebase.messaging().getToken({ vapidKey: info.vapid, serviceWorkerRegistration: reg });
+        if (fcm && await panggil('daftarPerangkat', t, fcm)) terikat = t;
+      }
+    } catch (e) { console.warn('Notifikasi HP belum aktif:', e); }
+    sibuk = false;
+  }
+  function lepas() {
+    var t = sesi();
+    if (fcm && t) panggil('daftarPerangkat', t, fcm, true).catch(function () {});
+    terikat = '';
+  }
+  var keluar = handleLogoutAccount;
+  handleLogoutAccount = function () { lepas(); return keluar.apply(this, arguments); };
+  var hapus = hapusSesiPengirim;
+  hapusSesiPengirim = function () { lepas(); return hapus.apply(this, arguments); };
+  // Cegah notifikasi ganda bila push sudah aktif
+  var lokal = tampilSistem;
+  tampilSistem = function () { return terikat ? Promise.resolve() : lokal.apply(this, arguments); };
+  setInterval(daftar, 5000);
+})();
+</script>
 </body>
 </html>
