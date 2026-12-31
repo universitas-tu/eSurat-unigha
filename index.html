@@ -220,6 +220,13 @@
     @media (max-width:1023px) { .panel-online { bottom: calc(136px + env(safe-area-inset-bottom)); max-height: 60vh; } }
     /* ===== Tampilan HP bergaya aplikasi ===== */
     button svg { pointer-events: none; }
+    #notif-container { flex-shrink: 0; }
+    #notif-container > button { background: #fbbf24 !important; border-color: #f59e0b !important; color: #172554 !important; min-width: 42px; min-height: 42px; justify-content: center; }
+    #notif-badge { border: 2px solid #fff; min-width: 21px !important; height: 21px !important; }
+    @media (max-width:1023px) {
+      #notif-dropdown { position: fixed !important; left: 8px; right: 8px; top: calc(68px + env(safe-area-inset-top, 0px)); width: auto !important; }
+      body.ada-lonceng header.text-white { padding-right: 66px !important; }
+    }
     .hp-nav { display: none; }
     .hp-kartu { background:#fff; border:1px solid #e6ebf4; border-radius:18px; padding:16px; box-shadow:0 8px 24px -16px rgba(15,23,42,.25); }
     .hp-judul { font-family:'Plus Jakarta Sans',sans-serif; font-weight:800; font-size:16px; color:#172554; }
@@ -3255,7 +3262,7 @@
     const kunciNotif = n => [n.title, n.desc, n.time].join('|');
 
     function renderNotif() {
-      const unread = daftarNotif.filter(n => !n.read).length;
+      const unread = Number(document.getElementById('badge-disposisi').textContent) || 0;
       const badge = document.getElementById('notif-badge');
       if (badge) {
         if (unread > 0) {
@@ -6666,6 +6673,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
         ? tugasPimpinan.filter(x => x.tugas || !suratSelesai(x.surat)).map(x => x.surat)
         : masuk.filter(x => !suratSelesai(x));
       document.getElementById('badge-disposisi').textContent = pimpinan ? tugasPimpinan.filter(x => x.tugas).length : aktif.length;
+      renderNotif();
       const infoPimpinan = document.getElementById('disposisi-info-pimpinan');
       if (infoPimpinan) {
         infoPimpinan.classList.toggle('hidden', !pimpinan);
@@ -6789,7 +6797,8 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
     // Urutan dari yang pertama (Pihak 1) sampai yang terbaru
     function riwayatDisposisi(kunci) {
       let sebelumnya = 'Pimpinan';
-      return daftarDisposisi.filter(d => kunciSurat(d) === kunci).reverse().map(d => {
+      const surat = daftarSurat.find(s => s.jenis === 'Masuk' && s.id === kunci);
+      return daftarDisposisi.filter(d => kunciSurat(d) === kunci && !disposisiLama(surat, d)).reverse().map(d => {
         // Format catatan: "[Dari: Jabatan | Tgl: 2026-12-01] isi catatan" (bagian Tgl opsional pada data lama)
         const m = String(d.catatan || '').match(/^\[Dari:\s*([^\]|]+?)\s*(?:\|\s*Tgl:\s*(\d{4}-\d{2}-\d{2})\s*)?\]\s*([\s\S]*)$/);
         let tgl = (m && m[2]) || d.tglDisposisi || '';
@@ -6810,6 +6819,16 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
         sebelumnya = item.kepada || sebelumnya;
         return item;
       });
+    }
+
+    // Sisa surat terhapus yang pernah memakai No. Agenda sama: bertanggal sebelum surat diterima, atau nomor dan perihalnya berbeda
+    function disposisiLama(surat, d) {
+      if (!surat) return false;
+      const tgl = (String(d.catatan || '').match(/Tgl:\s*(\d{4}-\d{2}-\d{2})/) || [])[1];
+      const terima = String(surat.tglDiterima || '').slice(0, 10);
+      if (tgl && /^\d{4}-\d{2}-\d{2}$/.test(terima) && tgl < terima) return true;
+      const beda = (a, b) => !!a && !!b && String(a).trim().toLowerCase() !== String(b).trim().toLowerCase();
+      return beda(d.noSurat, surat.nomor) && beda(d.perihal, surat.perihal);
     }
 
     function disposisiSelesai(riwayat) {
@@ -6960,7 +6979,9 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
         : sifatMentah.includes('penting') ? 'penting'
         : sifatMentah.includes('biasa') ? 'biasa' : '';
       const perihal = s.perihal || '-';
-      const kepada = riwayat.length ? [...new Set(diteruskan.map(r => r.kepada))].join('; ') : (awal || ke === '-' ? '' : ke);
+      const akhir = riwayat[riwayat.length - 1];
+      const penerima = akhir && (akhir.selesai && akhir.kepada === akhir.dari && diteruskan.length ? diteruskan[diteruskan.length - 1] : akhir).kepada;
+      const kepada = akhir ? penerima : (awal || ke === '-' ? '' : ke);
 
       document.getElementById('ld-no-surat').textContent = noSurat;
       document.getElementById('ld-tgl-surat').textContent = tglLembar(tglSurat);
@@ -7019,7 +7040,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
       };
       // Dicontreng otomatis: tujuan pada Surat Masuk + penerima pada setiap tahapan disposisi
       const tujuanDipilih = [];
-      [String(suratTerkait.tujuan || ''), String(kepada)].forEach(teks => {
+      [akhir ? '' : String(suratTerkait.tujuan || ''), String(kepada)].forEach(teks => {
         teks.split(';').map(t => t.trim()).filter(t => t && t !== '-').forEach(t => {
           if (!tujuanDipilih.some(x => kunci(x) === kunci(t))) tujuanDipilih.push(t);
         });
@@ -7042,7 +7063,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
         'Selesai'
       ];
       // Instruksi tercontreng otomatis sesuai instruksi pada setiap tahapan disposisi
-      const instruksiDipakai = new Set(riwayat.map(r => String(r.instruksi || '').trim().toLowerCase()));
+      const instruksiDipakai = new Set(akhir ? [String(akhir.instruksi || '').trim().toLowerCase()] : []);
       document.getElementById('ld-instruksi-list').innerHTML = opsiInstruksi.map(op =>
         `<div style="margin-bottom: 5px;">${kotak(instruksiDipakai.has(op.toLowerCase()))} <span>${escapeHtml(op)}</span></div>`
       ).join('');
@@ -9633,7 +9654,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
   // Angka surat/notifikasi belum dibaca pada ikon aplikasi dan judul tab
   let lama = -1;
   setInterval(() => {
-    const n = currentUser ? daftarNotif.filter(x => !x.read).length
+    const n = currentUser ? Number(document.getElementById('badge-disposisi').textContent) || 0
       : (bacaSesiPengirim() ? Object.keys(belumDibaca).length : 0);
     const polos = document.title.replace(/^\(\d+\) /, '');
     const judul = (n ? '(' + n + ') ' : '') + polos;
@@ -9922,8 +9943,8 @@ function tandaiDibaca(baru) {
 (function () {
   var b = document.createElement('button'), kotak = document.createElement('div');
   b.type = 'button'; b.setAttribute('aria-label', 'Notifikasi');
-  b.style.cssText = 'position:fixed;top:calc(10px + env(safe-area-inset-top,0px));right:12px;z-index:90;min-width:46px;height:46px;border-radius:99px;border:1px solid #e4eaf6;background:#fff;font-size:18px;box-shadow:0 8px 20px -10px rgba(11,26,69,.5);display:none';
-  kotak.style.cssText = 'position:fixed;top:calc(62px + env(safe-area-inset-top,0px));right:12px;z-index:90;width:min(320px,calc(100vw - 24px));max-height:60vh;overflow:auto;background:#fff;color:#0f172a;border-radius:18px;border:1px solid #e4eaf6;box-shadow:0 20px 45px -20px rgba(11,26,69,.55);padding:6px 14px;font-size:13px;display:none';
+  b.style.cssText = 'position:absolute;top:calc(10px + env(safe-area-inset-top,0px));right:12px;z-index:90;min-width:46px;height:46px;border-radius:99px;border:2px solid #fff;background:#fbbf24;color:#172554;font-weight:800;font-size:18px;box-shadow:0 8px 20px -10px rgba(11,26,69,.5);display:none';
+  kotak.style.cssText = 'position:absolute;top:calc(62px + env(safe-area-inset-top,0px));right:12px;z-index:90;width:min(320px,calc(100vw - 24px));max-height:60vh;overflow:auto;background:#fff;color:#0f172a;border-radius:18px;border:1px solid #e4eaf6;box-shadow:0 20px 45px -20px rgba(11,26,69,.55);padding:6px 14px;font-size:13px;display:none';
   document.body.append(b, kotak);
   var baru = 0;
   var kunci = function () { var a = bacaSesiPengirim(); return a && 'unigha_lonceng_' + a.email; };
@@ -9931,10 +9952,12 @@ function tandaiDibaca(baru) {
   function gambar() {
     var tampil = !currentUser && !!kunci();
     b.style.display = tampil ? '' : 'none';
+    document.body.classList.toggle('ada-lonceng', tampil);
     if (!tampil) kotak.style.display = 'none';
     b.textContent = '\uD83D\uDD14' + (baru ? ' ' + baru : '');
   }
   b.onclick = function () {
+    window.scrollTo(0, 0);
     if (kotak.style.display !== 'none') { kotak.style.display = 'none'; return; }
     var d = baca();
     kotak.innerHTML = d.length ? d.map(function (p) { return '<p style="padding:8px 0;border-bottom:1px solid #eef2fb">' + escapeHtml(p) + '</p>'; }).join('') : '<p style="padding:8px 0">Belum ada notifikasi.</p>';
