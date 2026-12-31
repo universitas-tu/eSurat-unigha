@@ -120,7 +120,7 @@ const KEUANGAN_ALIAS = {
   'statuscetak': 'Status Cetak', 'timestamp': 'Timestamp'
 };
 
-const KARYAWAN_HEADERS = ['ID', 'Nama', 'Jabatan', 'Masa_Jabatan', 'TMT', 'Unit', 'Riwayat_Jabatan', 'Perpanjangan', 'Masa Kerja (Otomatis)'];
+const KARYAWAN_HEADERS = ['ID', 'Nama', 'Jabatan', 'Masa_Jabatan', 'TMT', 'Unit', 'Riwayat_Jabatan', 'Perpanjangan', 'Masa Kerja (Otomatis)', 'Akun'];
 
 // Sheet "Tahun Aktif" (kolom A-E)
 const TAHUN_HEADERS = ['Tahun', 'Keterangan', 'Periode', 'Status', 'Akses Input'];
@@ -159,7 +159,7 @@ function doPost(e) {
     // Hanya fungsi berikut yang boleh dipanggil dari luar
     const boleh = { api, authenticateUser, kirimSuratPublik, cekStatusPublik, getInfoPublik,
       getWebAppUrl, daftarPengirim, masukPengirim, suratSayaPengirim, ambilLampiranSaya,
-      hadirPengirim, mintaKodeSandi, gantiSandi, ketSurat, profilPengirim, infoPush, daftarPerangkat };
+      hadirPengirim, mintaKodeSandi, gantiSandi, ketSurat, profilPengirim, profilSaya, simpanProfilSaya, infoPush, daftarPerangkat };
     if (!Object.prototype.hasOwnProperty.call(boleh, req.rpc)) throw new Error('Perintah tidak dikenali.');
     const hasil = boleh[req.rpc].apply(null, req.args || []);
     out = { ok: true, hasil: hasil === undefined ? null : hasil };
@@ -381,20 +381,103 @@ function hadirPengirim(token, keluar) {
   return keluar ? keluarHadir_(sesi) : hadir_(sesi, false);
 }
 
+// ===== Profil sendiri: akun (sheet Users) + data karyawan (sheet Karyawan) =====
+// Kolom J "Akun" pada sheet Karyawan menandai baris milik tiap akun.
+const KOLOM_AKUN_KARYAWAN = KARYAWAN_HEADERS.indexOf('Akun') + 1;
+
+function sheetKaryawan_() {
+  const ss = getDatabaseSpreadsheet_();
+  ensureDatabaseStructure_(ss);
+  const sheet = ss.getSheetByName(SHEET_NAMES.KARYAWAN);
+  ensureKaryawanRiwayatColumn_(sheet);
+  return sheet;
+}
+
+/** Nomor baris Karyawan milik akun sesi (0 = belum ada). */
+function barisKaryawanSaya_(sheet, sesi) {
+  if (sheet.getLastRow() < 2) return 0;
+  const rapi = v => String(v || '').replace(/^'/, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const data = sheet.getRange(2, 1, sheet.getLastRow() - 1, KOLOM_AKUN_KARYAWAN).getDisplayValues();
+  const akun = r => rapi(r[KOLOM_AKUN_KARYAWAN - 1]);
+  const i = data.findIndex(r => r[0] && akun(r) === rapi(sesi.username));
+  if (i > -1) return i + 2;
+  // Data lama yang belum ditandai: cocokkan nama persis, hanya bila tepat satu.
+  // Akun Pengirim mendaftar sendiri (nama bebas diisi), jadi tidak boleh mengambil data lewat nama.
+  if (sesi.pengirim) return 0;
+  const sama = [];
+  data.forEach((r, n) => { if (r[0] && !akun(r) && rapi(r[1]) === rapi(sesi.nama)) sama.push(n + 2); });
+  return sama.length === 1 ? sama[0] : 0;
+}
+
+/** Data profil milik akun yang sedang masuk saja. */
+function profilSaya(token) {
+  const sesi = cekSesi_(token);
+  if (!sesi) throw new Error('SESI_HABIS: silakan login kembali.');
+  const sheet = sheetKaryawan_();
+  const baris = barisKaryawanSaya_(sheet, sesi);
+  const r = baris ? sheet.getRange(baris, 1, 1, KOLOM_AKUN_KARYAWAN).getDisplayValues()[0] : null;
+  const a = cariAkun_(sesi.username);
+  return {
+    username: sesi.username,
+    nama: sesi.nama.replace(/^'/, ''),
+    unit: sesi.unit.replace(/^'/, ''),
+    foto: String(a.Foto || ''),
+    karyawan: r ? { nama: r[1], jabatan: r[2], masa: r[3], tmt: r[4], unit: r[5], riwayat: parseRiwayat_(r[6]) } : null
+  };
+}
+
+function simpanProfilSaya(token, data) {
+  const sesi = cekSesi_(token);
+  if (!sesi) throw new Error('SESI_HABIS: silakan login kembali.');
+  return simpanProfil_(sesi, data);
+}
+
 // Ubah profil sendiri: peran dan status tidak bisa diubah dari sini
 function simpanProfil_(sesi, data) {
-  const sheet = getDatabaseSpreadsheet_().getSheetByName(SHEET_NAMES.USERS);
-  const baris = findUserRow_(sheet, sesi.username);
-  if (!baris) return { status: 'error', message: 'Akun tidak ditemukan.' };
-  const userBaru = String(data.username || sesi.username).trim();
-  const lain = findUserRow_(sheet, userBaru);
-  if (lain && lain !== baris) return { status: 'error', message: 'Username sudah dipakai akun lain.' };
-  const lama = sheet.getRange(baris, 1, 1, 4).getValues()[0];
-  sheet.getRange(baris, 1, 1, 4).setValues([[
-    amankanTeks_(userBaru), lama[1], amankanTeks_(data.name || lama[2]), amankanTeks_(data.unit || lama[3])
-  ]]);
-  SpreadsheetApp.flush();
-  return { status: 'success', token: buatToken_(cariAkun_(userBaru)) };
+  const k = (data && data.karyawan) || null;
+  const nama = amankanTeks_(data && data.name, 150);
+  const unit = amankanTeks_(data && data.unit, 150);
+  if (!k || !nama || !unit || !String(k.jabatan || '').trim()) {
+    return { status: 'error', message: 'Nama, Unit Kerja, dan Jabatan wajib diisi.' };
+  }
+  const hasil = denganKunci_(() => {
+    const users = getDatabaseSpreadsheet_().getSheetByName(SHEET_NAMES.USERS);
+    const baris = findUserRow_(users, sesi.username);
+    if (!baris) return { status: 'error', message: 'Akun tidak ditemukan.' };
+    // Akun Pengirim tidak mengganti username dari sini
+    const userBaru = sesi.pengirim ? sesi.username : String(data.username || sesi.username).trim();
+    const lain = findUserRow_(users, userBaru);
+    if (lain && lain !== baris) return { status: 'error', message: 'Username sudah dipakai akun lain.' };
+
+    const sheet = sheetKaryawan_();
+    let brs = barisKaryawanSaya_(sheet, sesi);
+    const lama = brs ? sheet.getRange(brs, 1, 1, 8).getDisplayValues()[0] : null;
+    if (!brs) brs = sheet.getLastRow() + 1;
+    if (sheet.getMaxRows() < brs) sheet.insertRowsAfter(sheet.getMaxRows(), 1);
+    const rentang = sheet.getRange(brs, 1, 1, 8);
+    rentang.setNumberFormat('@');
+    rentang.setValues([[
+      lama ? lama[0] : 'KRY-' + Date.now(), nama, amankanTeks_(k.jabatan, 150), amankanTeks_(k.masa, 60),
+      amankanTeks_(k.tmt, 20), unit, JSON.stringify(bersihkanRiwayat_(k.riwayat)), lama ? lama[7] : ''
+    ]]);
+    sheet.getRange(brs, KOLOM_AKUN_KARYAWAN).setNumberFormat('@').setValue(amankanTeks_(userBaru));
+    isiMasaKerjaSheet_(sheet);
+
+    // Jabatan_Unit akun Pimpinan menentukan tujuan disposisi, jadi tidak diubah dari sini
+    const akun = users.getRange(baris, 1, 1, 4).getValues()[0];
+    users.getRange(baris, 1, 1, 4).setValues([[
+      amankanTeks_(userBaru), akun[1], nama, sesi.pimpinan ? akun[3] : unit
+    ]]);
+    SpreadsheetApp.flush();
+    return { status: 'success', username: userBaru, unitAkun: String(sesi.pimpinan ? akun[3] : unit) };
+  });
+  if (hasil.status !== 'success') return hasil;
+  if (data.foto) {
+    try { saveFotoUser_(hasil.username, hasil.username, data.foto); }
+    catch (e) { hasil.pesanFoto = 'Profil tersimpan, tetapi foto gagal disimpan.'; }
+  }
+  hasil.token = buatToken_(cariAkun_(hasil.username));
+  return hasil;
 }
 
 // Cegah teks dari pengunjung dijalankan sebagai rumus di spreadsheet
@@ -1615,6 +1698,13 @@ function deleteUser_(username) {
   for (let i = 0; i < usernames.length; i++) {
     if (String(usernames[i][0]).trim().toLowerCase() === targetUser) {
       sheet.deleteRow(i + 2);
+      // Lepas tanda akun di sheet Karyawan agar tidak diwarisi akun baru bernama sama
+      const kar = sheetKaryawan_();
+      if (kar.getLastRow() > 1) {
+        kar.getRange(2, KOLOM_AKUN_KARYAWAN, kar.getLastRow() - 1, 1).getDisplayValues().forEach((r, n) => {
+          if (r[0].replace(/^'/, '').trim().toLowerCase() === targetUser) kar.getRange(n + 2, KOLOM_AKUN_KARYAWAN).clearContent();
+        });
+      }
       return { status: 'success', message: 'Akun berhasil dihapus.' };
     }
   }
@@ -2517,7 +2607,7 @@ function hitungMasaKerja_(tmt, hariIni) {
 
 /** Kolom I diisi teks masa kerja (dihitung ulang setiap data disimpan atau dimuat). */
 function isiMasaKerjaSheet_(sheet) {
-  const kolom = KARYAWAN_HEADERS.length;
+  const kolom = KARYAWAN_HEADERS.indexOf('Masa Kerja (Otomatis)') + 1;
   const jumlah = sheet.getLastRow() - 1;
   if (jumlah < 1) return;
   const hariIni = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyy-MM-dd');
