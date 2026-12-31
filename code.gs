@@ -250,6 +250,13 @@ function api(token, nama, args) {
   const a = args || [];
   const hanyaAdmin = () => { if (!sesi.admin) throw new Error('Akses ditolak: khusus Administrator.'); };
 
+  // Edit Profil sendiri: boleh untuk semua role (bukan hanya Administrator)
+  if (nama === 'saveUser' && a[0] && a[0].profil) {
+    const tersimpan = simpanProfilSendiri_(sesi.username, a[0].name, a[0].unit);
+    if (tersimpan.status === 'success') kabariPerubahan_(nama, sesi, a[0], null);
+    return tersimpan;
+  }
+
   // Akun Pimpinan: hanya boleh memakai fitur Disposisi (dan profil sendiri)
   if (sesi.pimpinan) {
     const boleh = ['getInitialData', 'addDisposisi', 'getLampiranData', 'markAllNotifRead', 'saveFotoUser', 'getDataTambahan', 'hadir', 'keluarHadir'];
@@ -1022,12 +1029,20 @@ function authenticateUser(username, password) {
   const users = readSheetObjects_(ss.getSheetByName(SHEET_NAMES.USERS));
 
   const targetUser = String(username).trim().toLowerCase();
+  const cache = CacheService.getScriptCache();
+  const kunciGagal = 'gagal_login_' + digestHex_(targetUser).slice(0, 24);
+  const gagal = Number(cache.get(kunciGagal) || 0);
+  if (gagal >= 5) {
+    return { status: 'error', message: 'Terlalu banyak percobaan gagal. Coba lagi dalam 10 menit.' };
+  }
+
   const found = users.find(u =>
     String(u.Username || '').trim().toLowerCase() === targetUser &&
     cocokPassword_(u.Password, password)
   );
 
   if (!found) {
+    cache.put(kunciGagal, String(gagal + 1), 600);
     return { status: 'error', message: 'Username atau password salah.' };
   }
 
@@ -1039,6 +1054,7 @@ function authenticateUser(username, password) {
     return { status: 'error', message: 'Akun Anda berstatus non-aktif. Hubungi Administrator.' };
   }
 
+  cache.remove(kunciGagal);
   return {
     status: 'success',
     user: {
@@ -1532,6 +1548,27 @@ function addDisposisi_(disp) {
     status: 'success',
     message: 'Disposisi berhasil disimpan ke tab "Disposisi" dan status surat diperbarui.'
   };
+}
+
+/** Hanya mengubah Nama dan Jabatan milik akun yang sedang login. Role, status, dan password tidak disentuh. */
+function simpanProfilSendiri_(username, nama, unit) {
+  const namaBaru = amankanTeks_(nama, 100);
+  const unitBaru = amankanTeks_(unit, 120);
+  if (!namaBaru || !unitBaru) return { status: 'error', message: 'Nama dan Jabatan/Unit wajib diisi.' };
+
+  const sheet = getDatabaseSpreadsheet_().getSheetByName(SHEET_NAMES.USERS);
+  const baris = findUserRow_(sheet, username);
+  if (!baris) return { status: 'error', message: 'Akun tidak ditemukan.' };
+
+  // Nama dipakai untuk masuk portal, jadi tidak boleh sama dengan akun lain
+  const rapi = t => String(t || '').replace(/^'/, '').trim().toLowerCase();
+  const bentrok = sheet.getRange(2, 1, sheet.getLastRow() - 1, 3).getValues()
+    .some((r, i) => i + 2 !== baris && (rapi(r[0]) === rapi(namaBaru) || rapi(r[2]) === rapi(namaBaru)));
+  if (bentrok) return { status: 'error', message: 'Nama tersebut sudah dipakai akun lain.' };
+
+  sheet.getRange(baris, 3, 1, 2).setValues([[namaBaru, unitBaru]]);
+  SpreadsheetApp.flush();
+  return { status: 'success', message: 'Profil berhasil disimpan.' };
 }
 
 function saveUser_(user) {
@@ -3369,6 +3406,8 @@ function profilPengirim(token, data) {
   const sheet = getDatabaseSpreadsheet_().getSheetByName(SHEET_NAMES.USERS);
   const baris = findUserRow_(sheet, sesi.username);
   if (data) {
+    const hasil = simpanProfilSendiri_(sesi.username, data.nama, data.unit);
+    if (hasil.status !== 'success') throw new Error(hasil.message);
     if (data.foto) saveFotoUser_(sesi.username, sesi.username, data.foto);
     SpreadsheetApp.flush();
   }
