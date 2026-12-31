@@ -938,7 +938,8 @@ function generateNoAgenda_(ss, jenis) {
   // 4-5 digit saja, agar ID acak 6 digit dari versi lama tidak ikut dihitung
   const pattern = new RegExp('^' + prefix + '(\\d{4,5})$', 'i');
   let max = 0;
-  getAllSuratSheetNames_().forEach(name => {
+  // Sheet Disposisi ikut dihitung agar nomor surat yang sudah dihapus tidak mewarisi disposisi lama
+  getAllSuratSheetNames_().concat(SHEET_NAMES.DISPOSISI).forEach(name => {
     readSheetObjects_(ss.getSheetByName(name)).forEach(r => {
       const m = String(r.No_Agenda || '').trim().match(pattern);
       if (m) max = Math.max(max, Number(m[1]));
