@@ -60,7 +60,7 @@ const SURAT_HEADERS = [
   'Tujuan_Unit', 'Perihal', 'Isi_Ringkas', 'Sifat_Surat',
   'Link_Lampiran', 'Disposisi_Ke', 'Status', 'Input_Oleh', 'Timestamp', 'Nama_Lampiran',
   'Akun_Pengguna',   // kolom Q: Surat Masuk = akun pengirim; Surat Keluar = akun tujuan (Username di sheet Users), dipisah ';'
-  'Tembusan', 'Catatan_Kirim'
+  'Tembusan', 'Catatan_Kirim', 'NIDN', 'Lampiran_Template'
 ];
 
 // Kolom ini boleh dihapus dari sheet; tidak akan dibuat ulang
@@ -694,6 +694,7 @@ function kirimSuratPublik(data) {
     tanggal: tanggalSurat, tglDiterima: hariIni, unit: 'Portal Publik',
     pengirim: pengirim, kontak: kontakDenganEmail_(d.kontak, akunGoogle.email), tujuan: amankanTeks_(d.tujuan, 100),
     perihal: perihal, isi: amankanTeks_(d.isi || d.perihal, 3000), sifat: ['Biasa', 'Penting', 'Segera', 'Rahasia'].indexOf(String(d.sifat)) >= 0 ? String(d.sifat) : 'Biasa',
+    templates: d.templates,
     lampiran: amankanTeks_(d.lampiran, 150), lampiranDataUrl: String(d.lampiranDataUrl || ''),
     status: 'Menunggu Disposisi', inputBy: 'Pengirim Bebas (' + pengirim.replace(/^'/, '') + ') <' + akunGoogle.email + '>',
     akunPengguna: String(sesi.username).trim()   // disimpan ke kolom Q (Akun_Pengguna)
@@ -984,6 +985,8 @@ function mapSuratRow_(r, fallbackJenis, fallbackKode) {
     tglDiterima: formatDateISO_(r.Tanggal_Diterima),
     unit: String(r.Unit || ''),
     pengirim: String(r.Pengirim || ''),
+    nidn: String(r.NIDN || ''),
+    template: String(r.Lampiran_Template || ''),
     kontak: String(r.Kontak_Pengirim || ''),
     tujuan: String(r.Tujuan_Unit || ''),
     perihal: String(r.Perihal || ''),
@@ -1230,6 +1233,13 @@ function createSurat_(data) {
     lampiranWarning = 'Isi berkas tidak diterima server, sehingga belum tersimpan di Drive.';
   }
 
+  const templateValue = (Array.isArray(data.templates) ? data.templates : []).slice(0, 5).map((t, i) => {
+    const nama = String(t.nama || 'template').replace(/[|\r\n]/g, ' ').slice(0, 120);
+    const up = saveLampiranToDrive_(String(t.dataUrl || ''), 'Template' + (i + 1) + '-' + nama, noAgenda);
+    if (!up.ok) lampiranWarning = up.error;
+    return up.ok ? nama + '|' + up.url : '';
+  }).filter(String).join('\n');
+
   ensureSuratExtraColumns_(sheet);   // pastikan kolom Isi_Ringkas ada
   const newRow = buildRow_(getHeaderNames_(sheet), {
     No_Agenda: noAgenda,
@@ -1240,6 +1250,8 @@ function createSurat_(data) {
     Tanggal_Diterima: formatDateISO_(data.tglDiterima || tanggal),
     Unit: String(data.unit || ''),
     Pengirim: String(data.pengirim || ''),
+    NIDN: data.nidn ? "'" + String(data.nidn).slice(0, 30) : '',
+    Lampiran_Template: templateValue,
     Kontak_Pengirim: String(data.kontak || ''),
     Tujuan_Unit: String(data.tujuan || ''),
     Perihal: String(data.perihal || ''),
@@ -1281,7 +1293,8 @@ function createSurat_(data) {
     lampiran: lampiranValue,
     lampiranId: lampiranId,
     lampiranNama: lampiranNamaAsli,
-    lampiranWarning: lampiranWarning
+    lampiranWarning: lampiranWarning,
+    template: templateValue
   };
 }
 
@@ -1311,6 +1324,7 @@ function updateSurat_(data) {
     const lastRow = sheet ? sheet.getLastRow() : 0;
     if (lastRow <= 1) continue;
 
+    ensureSuratExtraColumns_(sheet);
     const headers = getHeaderNames_(sheet);
     const values = sheet.getRange(2, 1, lastRow - 1, headers.length).getValues();
     for (let i = 0; i < values.length; i++) {
@@ -1345,6 +1359,7 @@ function updateSurat_(data) {
         Tanggal_Diterima: formatDateISO_(data.tglDiterima || lama.Tanggal_Diterima),
         Unit: ubah(data.unit, lama.Unit),
         Pengirim: ubah(data.pengirim, lama.Pengirim),
+        NIDN: ubah(data.nidn, lama.NIDN) ? "'" + ubah(data.nidn, lama.NIDN) : '',
         Kontak_Pengirim: ubah(data.kontak, lama.Kontak_Pengirim),
         Tujuan_Unit: ubah(data.tujuan, lama.Tujuan_Unit),
         Perihal: ubah(data.perihal, lama.Perihal),
@@ -1402,7 +1417,10 @@ function deleteSurat_(idSurat, jenis, kodeSurat) {
       if (String(ids[i][0]).trim() === String(idSurat).trim()) {
         const kolomLink = getHeaderNames_(sheet).indexOf('Link_Lampiran');
         const linkLampiran = kolomLink > -1 ? sheet.getRange(i + 2, kolomLink + 1).getValue() : '';
+        const kolomTpl = getHeaderNames_(sheet).indexOf('Lampiran_Template');
+        const tpl = kolomTpl > -1 ? String(sheet.getRange(i + 2, kolomTpl + 1).getValue()) : '';
         sheet.deleteRow(i + 2);
+        tpl.split('\n').filter(String).forEach(b => trashLampiran_(b.split('|')[1]));
         if (/^SM-/i.test(String(idSurat).trim())) {
           arsipkanDisposisi_(ss, d => String(d.No_Agenda || '').trim() === String(idSurat).trim());
         }
@@ -3346,13 +3364,18 @@ function ketSurat(token, noAgenda) {
   const masuk = sama(r.Jenis, 'Masuk');
   const akun = users.find(u => masuk ? sama(u.Username, String(r.Akun_Pengguna || sesi.username).split(';')[0])
     : (sama(u.Username, r.Input_Oleh) || sama(u.Nama_Lengkap, r.Input_Oleh)));
+  // Surat selain Masuk: penandatangan diambil dari data surat, bukan dari akun penginput
+  const lamaTtd = String(r.Pengirim || '').match(/^(.*?)\s*\((.*)\)$/);
+  const penginput = String((akun && akun.Nama_Lengkap) || r.Input_Oleh || '-');
   return {
+    jenis: String(r.Jenis || ''), inputOleh: masuk ? String(r.Input_Oleh || '') : penginput,
+    waktuInput: waktuSuratRow_(r), nidn: masuk ? '' : String(r.NIDN || ''),
     tujuan: String(r.Tujuan_Unit || ''), sifat: String(r.Sifat_Surat || 'Biasa'), adaBerkas: !!extractDriveFileId_(r.Link_Lampiran),
     resi: String(r.No_Agenda), nomor: String(r.Nomor_Surat || '-'),
     tanggalSurat: formatDateISO_(r.Tanggal), tanggalKirim: String(waktuSuratRow_(r) || formatDateISO_(r.Tanggal_Diterima)).slice(0, 10),
     perihal: String(r.Perihal || ''), isi: String(r.Isi_Ringkas || r['Isi Ringkas'] || r.Isi_Surat || r['Isi Surat'] || ''),
-    oleh: String((akun && akun.Nama_Lengkap) || r.Pengirim || '-'),
-    jabatan: String((akun && akun.Jabatan_Unit) || '-')
+    oleh: String(masuk ? ((akun && akun.Nama_Lengkap) || r.Pengirim || '-') : (lamaTtd ? lamaTtd[2] : r.Pengirim || '-')),
+    jabatan: String(masuk ? ((akun && akun.Jabatan_Unit) || '-') : (lamaTtd ? lamaTtd[1] : r.Unit || '-'))
   };
 }
 
