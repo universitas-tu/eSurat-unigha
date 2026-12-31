@@ -5224,7 +5224,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
             s.nomor && s.nomor !== '-' ? 'Nomor: ' + s.nomor : '',
             s.dari ? 'Dari: ' + s.dari : '',
             s.tanggal ? 'Tanggal: ' + formatTglBulan(s.tanggal) : ''
-          ].filter(Boolean).map(escapeHtml).join(' &middot; ');
+          ].filter(Boolean).map(escapeHtml).join('<span class="pemisah"> &middot; </span>');
           const unduh = s.adaBerkas
             ? '<button type="button" data-id="' + escapeHtml(s.id) + '" onclick="event.stopPropagation();lihatBerkasSaya(this.dataset.id)" class="shrink-0 px-3 py-2 rounded-lg btn-blue-gradient text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"><i data-lucide="eye" class="w-3.5 h-3.5"></i> View</button>'
             : '';
@@ -5245,7 +5245,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
           s.tujuan ? 'Tujuan: ' + s.tujuan : '',
           s.tglDiterima ? 'Diterima: ' + formatTglBulan(s.tglDiterima) : '',
           s.posisi ? 'Posisi: ' + s.posisi : ''
-        ].filter(Boolean).map(escapeHtml).join(' &middot; ');
+        ].filter(Boolean).map(escapeHtml).join('<span class="pemisah"> &middot; </span>');
         const lihat = s.adaBerkas
           ? '<button type="button" data-id="' + escapeHtml(s.id) + '" onclick="event.stopPropagation();lihatBerkasSaya(this.dataset.id)" class="shrink-0 px-3 py-2 rounded-lg btn-blue-gradient text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"><i data-lucide="eye" class="w-3.5 h-3.5"></i> View</button>'
           : '<button type="button" data-id="' + escapeHtml(s.id) + '" onclick="event.stopPropagation();keteranganKirimSaya(this.dataset.id)" class="shrink-0 px-3 py-2 rounded-lg btn-blue-gradient text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"><i data-lucide="eye" class="w-3.5 h-3.5"></i> View</button>';
@@ -9726,6 +9726,19 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
 #pub-surat-saya-list>[data-id]:hover{border-color:#2457d6!important;box-shadow:0 12px 26px -18px rgba(36,87,214,.7)}
 #pub-surat-saya-list button{border-radius:999px!important;min-height:38px}
 #pub-surat-saya-list button+button{background:#eaf0ff!important;color:#132b6b!important}
+@media (max-width:767px){
+  #pub-surat-saya-list{max-height:none!important;overflow:visible!important;padding:12px!important}
+  #pub-surat-saya-list>[data-id]{flex-direction:column;flex-wrap:nowrap!important;align-items:stretch!important;gap:12px;padding:16px!important;box-shadow:0 10px 24px -20px rgba(15,23,42,.6)}
+  #pub-surat-saya-list>[data-id]:active{background:#eff6ff;border-color:#3b82f6!important}
+  #pub-surat-saya-list>[data-id]>div:first-child{flex:none;width:100%;overflow-wrap:anywhere}
+  #pub-surat-saya-list>[data-id]>div:first-child>div{justify-content:space-between}
+  #pub-surat-saya-list>[data-id]>div:first-child>div>span:first-child{font-size:15px;margin-right:auto}
+  #pub-surat-saya-list>[data-id]>div:first-child>p{font-size:12.5px;line-height:1.6;white-space:normal}
+  #pub-surat-saya-list>[data-id]>div:first-child>p:first-of-type{font-size:14.5px;margin-top:8px}
+  #pub-surat-saya-list .pemisah{display:block;height:0;overflow:hidden}
+  #pub-surat-saya-list>[data-id]>div+div{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;width:100%;padding-top:12px;border-top:1px solid #eef2fb}
+  #pub-surat-saya-list button{width:100%;min-height:48px!important;justify-content:center;display:flex;align-items:center;gap:6px;font-size:12.5px}
+}
 .x-box{border-radius:22px;box-shadow:0 30px 70px -20px rgba(11,26,69,.55)}
 .x-btn{border-radius:999px}
 </style>
