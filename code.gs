@@ -1403,6 +1403,9 @@ function deleteSurat_(idSurat, jenis, kodeSurat) {
         const kolomLink = getHeaderNames_(sheet).indexOf('Link_Lampiran');
         const linkLampiran = kolomLink > -1 ? sheet.getRange(i + 2, kolomLink + 1).getValue() : '';
         sheet.deleteRow(i + 2);
+        if (/^SM-/i.test(String(idSurat).trim())) {
+          arsipkanDisposisi_(ss, d => String(d.No_Agenda || '').trim() === String(idSurat).trim());
+        }
         trashLampiran_(linkLampiran); // dipindah ke Trash Drive (masih bisa dipulihkan 30 hari)
         syncStatistikSheet_(ss);
         return { status: 'success', message: 'Data surat berhasil dihapus.' };
@@ -1411,6 +1414,42 @@ function deleteSurat_(idSurat, jenis, kodeSurat) {
   }
 
   return { status: 'error', message: 'No. Agenda tidak ditemukan.' };
+}
+
+/** Pindahkan baris Disposisi yang cocok ke tab "Disposisi_Arsip" (tidak dihapus permanen). */
+function arsipkanDisposisi_(ss, cocok) {
+  const sheet = ss.getSheetByName(SHEET_NAMES.DISPOSISI);
+  if (!sheet || sheet.getLastRow() <= 1) return 0;
+  const headers = getHeaderNames_(sheet);
+  const values = sheet.getRange(2, 1, sheet.getLastRow() - 1, headers.length).getValues();
+  let arsip = ss.getSheetByName('Disposisi_Arsip');
+  let jumlah = 0;
+  for (let i = values.length - 1; i >= 0; i--) {
+    if (!cocok(rowToObject_(headers, values[i]))) continue;
+    if (!arsip) { arsip = ss.insertSheet('Disposisi_Arsip'); arsip.appendRow(headers); }
+    arsip.appendRow(values[i]);
+    sheet.deleteRow(i + 2);
+    jumlah++;
+  }
+  return jumlah;
+}
+
+/** Jalankan SEKALI dari editor: arsipkan disposisi sisa surat lama yang memakai No. Agenda sama. */
+function rapikanDisposisiLama() {
+  const ss = getDatabaseSpreadsheet_();
+  const surat = {};
+  readSheetObjects_(ss.getSheetByName(SHEET_NAMES.SURAT_MASUK))
+    .forEach(r => { surat[String(r.No_Agenda || '').trim()] = r; });
+  const beda = (a, b) => !!a && !!b && String(a).trim().toLowerCase() !== String(b).trim().toLowerCase();
+  const jumlah = arsipkanDisposisi_(ss, d => {
+    const s = surat[String(d.No_Agenda || '').trim()];
+    if (!s) return false;
+    const tgl = (String(d.Catatan || '').match(/Tgl:\s*(\d{4}-\d{2}-\d{2})/) || [])[1];
+    const terima = s.Tanggal_Diterima ? String(formatDateISO_(s.Tanggal_Diterima)) : '';
+    if (tgl && /^\d{4}-\d{2}-\d{2}$/.test(terima) && tgl < terima) return true;
+    return beda(d.No_Surat, s.Nomor_Surat) && beda(d.Perihal, s.Perihal);
+  });
+  Logger.log(jumlah + ' baris dipindahkan ke Disposisi_Arsip.');
 }
 
 function addDisposisi_(disp) {
