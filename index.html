@@ -6690,7 +6690,11 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
           </div>
           <p class="text-xs font-bold text-slate-900">${escapeHtml(surat.perihal)}</p>
           <p class="text-[11px] text-slate-500">Agenda: <b class="font-mono">${escapeHtml(surat.id)}</b> &bull; ${escapeHtml(surat.pengirim || '-')} &bull; Diterima ${escapeHtml(formatTglBulan(surat.tglDiterima || surat.tanggal))}</p>
-          ${htmlRiwayatDisposisi(riwayat)}
+          ${riwayat.length ? htmlRiwayatDisposisi(riwayat) : `<div class="p-2.5 rounded-lg bg-white border border-blue-100 text-xs">
+            <span class="font-extrabold text-unigha-900">Pihak 1</span>
+            <p class="font-bold text-slate-800">${escapeHtml(tujuanAwalSurat(surat))}</p>
+            <p class="text-[11px] text-slate-500">Tujuan surat &bull; belum memberi disposisi</p>
+          </div>`}
           <div class="pt-1 mt-auto flex flex-wrap justify-end gap-2">
             <button type="button" onclick="openDisposisiModal('${sid}')" class="px-3 py-1.5 rounded-lg bg-white border border-blue-200 hover:bg-blue-50 text-unigha-800 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"><i data-lucide="git-fork" class="w-3.5 h-3.5"></i> ${riwayat.length ? 'Lanjutkan Disposisi' : 'Buat Disposisi'}</button>
             <button type="button" onclick="bukaLembarSurat('${sid}')" class="px-3 py-1.5 rounded-lg btn-blue-gradient text-white text-[11px] font-bold flex items-center gap-1.5 shadow-xs cursor-pointer">
@@ -6865,6 +6869,18 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
       document.getElementById('disp-catatan').required = !arsip && !document.getElementById('disp-form-isian').classList.contains('hidden');
     }
 
+    // Pemegang awal (Pihak 1) = jabatan pada Tujuan Kirim Surat, disamakan dengan pilihan jabatan
+    function tujuanAwalSurat(s) {
+      const teks = String((s && s.tujuan) || '').trim();
+      if (!teks) return 'Rektor';
+      const cocok = Array.from(document.getElementById('disp-kepada').options).map(o => {
+        const pola = o.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const m = o.value && new RegExp('(^|[^a-z0-9])' + pola + '(?![a-z0-9])', 'i').exec(teks);
+        return m && { nilai: o.value, posisi: m.index + m[1].length };
+      }).filter(Boolean).sort((a, b) => a.posisi - b.posisi || b.nilai.length - a.nilai.length);
+      return cocok.length ? cocok[0].nilai : teks;
+    }
+
     function openDisposisiModal(idSurat) {
       const surat = daftarSurat.find(s => s.id === idSurat);
       if (!surat) return;
@@ -6879,7 +6895,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
       const selKepada = document.getElementById('disp-kepada');
       const selDari = document.getElementById('disp-dari');
       selDari.innerHTML = selKepada.innerHTML;
-      const terakhir = riwayat.length ? riwayat[riwayat.length - 1].kepada : 'Rektor';
+      const terakhir = riwayat.length ? riwayat[riwayat.length - 1].kepada : tujuanAwalSurat(surat);
       if (!Array.from(selDari.options).some(o => o.value === terakhir)) selDari.add(new Option(terakhir, terakhir));
       selDari.value = terakhir;
       const berikut = Array.from(selKepada.options).find(o => o.value !== terakhir);
