@@ -227,6 +227,22 @@
       #notif-dropdown { position: fixed !important; left: 8px; right: 8px; top: calc(68px + env(safe-area-inset-top, 0px)); width: auto !important; }
       body.ada-lonceng header.text-white { padding-right: 66px !important; }
     }
+    @media (max-width: 767px) {
+      #tab-surat-masuk table, #tab-surat-keluar table, #tbody-masuk, #tbody-keluar { display: block; width: 100%; }
+      #tab-surat-masuk thead, #tab-surat-keluar thead { display: none; }
+      #tbody-masuk tr, #tbody-keluar tr { display: block; background: #fff; border: 1px solid #dbe5f7; border-radius: 18px; padding: 14px; margin-bottom: 12px; box-shadow: 0 10px 22px -18px rgba(15,23,42,.45); overflow-wrap: anywhere; }
+      #tbody-masuk tr.kartu-surat, #tbody-keluar tr.kartu-surat { cursor: pointer; }
+      #tbody-masuk tr.kartu-surat:active, #tbody-keluar tr.kartu-surat:active { background: #eff6ff; border-color: #3b82f6; }
+      #tbody-masuk td, #tbody-keluar td { display: block; padding: 0 0 8px !important; border: 0; white-space: normal !important; text-align: left !important; }
+      #tbody-masuk td:nth-child(4), #tbody-keluar td:nth-child(4) { display: none; }
+      #tbody-masuk tr.kartu-surat td:last-child, #tbody-keluar tr.kartu-surat td:last-child { display: flex; gap: 6px; padding: 10px 0 0 !important; border-top: 1px solid #eef2fb; }
+      #tbody-masuk td:last-child button, #tbody-keluar td:last-child button { flex: 1 1 0; min-width: 0; min-height: 52px; margin: 0 !important; padding: 6px 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 10.5px; font-weight: 700; line-height: 1.15; border-radius: 12px; }
+      #tbody-masuk td:last-child button svg, #tbody-keluar td:last-child button svg { width: 19px; height: 19px; }
+      td button[title="Disposisi"]::after { content: "Disposisi"; }
+      td button[title="Pratinjau surat"]::after { content: "Buka"; }
+      td button[title="Edit surat"]::after { content: "Edit"; }
+      td button[title="Hapus surat"]::after { content: "Hapus"; }
+    }
     .hp-nav { display: none; }
     .hp-kartu { background:#fff; border:1px solid #e6ebf4; border-radius:18px; padding:16px; box-shadow:0 8px 24px -16px rgba(15,23,42,.25); }
     .hp-judul { font-family:'Plus Jakarta Sans',sans-serif; font-weight:800; font-size:16px; color:#172554; }
@@ -2053,6 +2069,7 @@
                           <table style="width: 100%; border-collapse: collapse;">
                             <tr><td style="padding: 0 0 3px 0; white-space: nowrap;"><span class="ld-box" id="ld-chk-rahasia">&#9744;</span> <span>Rahasia</span></td><td style="padding: 0 0 3px 0; white-space: nowrap;"><span class="ld-box" id="ld-chk-penting">&#9744;</span> <span>Penting</span></td></tr>
                             <tr><td style="padding: 0 0 3px 0; white-space: nowrap;"><span class="ld-box" id="ld-chk-biasa">&#9744;</span> <span>Biasa</span></td><td style="padding: 0 0 3px 0; white-space: nowrap;"><span class="ld-box" id="ld-chk-segera">&#9744;</span> <span>Segera</span></td></tr>
+                            <tr id="ld-baris-arsip" style="display:none"><td style="padding: 0 0 3px 0; white-space: nowrap;"><span class="ld-box">&#9745;</span> <span>Arsip</span></td><td></td></tr>
                           </table>
                         </td>
                       </tr>
@@ -2510,6 +2527,7 @@
         <div class="p-3 rounded-xl bg-blue-50 border border-blue-100 text-xs">
           <p class="font-mono font-bold text-unigha-900" id="disp-nomor"></p>
           <p class="text-slate-700 mt-0.5" id="disp-perihal"></p>
+          <p class="text-slate-700 mt-2 flex flex-wrap gap-x-3 gap-y-1" id="disp-sifat"></p>
         </div>
         <div id="disp-riwayat" class="space-y-2"></div>
         <div id="disp-form-isian" class="space-y-4">
@@ -6627,7 +6645,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
 
       const tbodyMasuk = document.getElementById('tbody-masuk');
       tbodyMasuk.innerHTML = masuk.length ? masuk.map(s => `
-        <tr class="hover:bg-blue-50/40">
+        <tr class="kartu-surat hover:bg-blue-50/40" onclick="bukaKartuSurat(event, '${escapeHtml(s.id)}')">
           <td class="py-3 px-4">
             <span class="px-2 py-0.5 rounded bg-blue-50 text-unigha-800 font-bold text-[10px]">${escapeHtml(s.sifat || 'Biasa')}</span>
             <p class="font-mono font-bold text-unigha-950 mt-0.5">${escapeHtml(s.nomor)}</p>
@@ -6746,7 +6764,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
     function renderKeluarTable(list) {
       const tbody = document.getElementById('tbody-keluar');
       tbody.innerHTML = list.length ? list.map(s => `
-        <tr class="hover:bg-blue-50/40">
+        <tr class="kartu-surat hover:bg-blue-50/40" onclick="bukaKartuSurat(event, '${escapeHtml(s.id)}')">
           <td class="py-3 px-4">
             <span class="px-2 py-0.5 rounded bg-blue-100 text-unigha-900 font-bold text-[10px]">${escapeHtml(s.id)}</span>
             <p class="font-mono font-bold text-unigha-950 mt-0.5">${escapeHtml(s.nomor)}</p>
@@ -6777,6 +6795,11 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
     function filterKodeKeluar(kode) {
       const keluar = suratTA().filter(s => s.jenis === 'Keluar');
       renderKeluarTable(kode ? keluar.filter(s => s.kodeSurat === kode) : keluar);
+    }
+
+    // Di mobile, ketuk bagian mana saja pada kartu untuk membuka surat
+    function bukaKartuSurat(e, id) {
+      if (window.matchMedia('(max-width: 767px)').matches && !e.target.closest('a, button')) openPreviewModal(id);
     }
 
     function filterTable(tbodyId, query) {
@@ -6887,6 +6910,9 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
       document.getElementById('disp-id-surat').value = surat.id;
       document.getElementById('disp-nomor').textContent = [surat.kodeSurat, surat.nomor].filter(Boolean).join(' • ');
       document.getElementById('disp-perihal').textContent = surat.perihal;
+      const sifat = String(surat.sifat || 'Biasa').trim().toLowerCase();
+      document.getElementById('disp-sifat').innerHTML = '<b>Sifat:</b>' + ['Rahasia', 'Penting', 'Biasa', 'Segera', 'Arsip'].map(n =>
+        `<span class="${n.toLowerCase() === sifat ? 'font-extrabold text-unigha-900' : 'text-slate-400'}">${n.toLowerCase() === sifat ? '☑' : '☐'} ${n}</span>`).join('');
 
       const riwayat = riwayatDisposisi(surat.id);
       const selesai = disposisiSelesai(riwayat);
@@ -6898,6 +6924,9 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
       const terakhir = riwayat.length ? riwayat[riwayat.length - 1].kepada : tujuanAwalSurat(surat);
       if (!Array.from(selDari.options).some(o => o.value === terakhir)) selDari.add(new Option(terakhir, terakhir));
       selDari.value = terakhir;
+      selDari.disabled = !riwayat.length;
+      selDari.classList.toggle('bg-slate-100', !riwayat.length);
+      selDari.classList.toggle('cursor-not-allowed', !riwayat.length);
       const berikut = Array.from(selKepada.options).find(o => o.value !== terakhir);
       selKepada.value = berikut ? berikut.value : '';
 
@@ -7007,6 +7036,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
       document.getElementById('ld-perihal').textContent = perihal;
 
       // Sifat surat dicontreng otomatis sesuai data Surat Masuk
+      document.getElementById('ld-baris-arsip').style.display = sifatMentah.includes('arsip') ? '' : 'none';
       ['rahasia', 'penting', 'biasa', 'segera'].forEach(k => { document.getElementById('ld-chk-' + k).textContent = (k === sifatVal) ? '☑' : '☐'; });
 
       const tujuanList = [
