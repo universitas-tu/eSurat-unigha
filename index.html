@@ -699,8 +699,7 @@
                 <div id="wrapper-nama-penandatangan">
                   <label id="label-nama-penandatangan" class="block text-xs font-bold text-slate-700 mb-1.5">Yang Tandatangan (Readonly)</label>
                   <input type="text" id="input-nama-penandatangan" readonly oninput="syncPenandatanganManual()" value="Dr. Heri Fajri, M. Pd" class="w-full rounded-xl border border-blue-200 bg-slate-100 px-3.5 py-2.5 text-sm font-semibold text-unigha-950 focus:outline-none" />
-                  <label class="block text-xs font-bold text-slate-700 mt-2 mb-1.5">NIDN Penandatangan</label>
-                  <input type="text" id="input-nidn" inputmode="numeric" maxlength="30" onfocus="isiNidn()" placeholder="Ketik NIDN..." class="w-full rounded-xl border border-blue-200 bg-white px-3.5 py-2.5 text-sm" />
+                  <input type="text" id="input-nidn" aria-label="NIDN" inputmode="numeric" maxlength="30" onfocus="isiNidn()" placeholder="NIDN" class="mt-2 w-full rounded-xl border border-blue-200 bg-white px-3.5 py-2.5 text-sm" />
                 </div>
                 <div id="wrapper-pengirim-masuk" class="hidden">
                   <label class="block text-xs font-bold text-slate-700 mb-1.5">Pengirim *</label>
@@ -4995,7 +4994,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
         if (!res || res.status !== 'success' || !res.pengirim) throw new Error((res && res.message) || 'Gagal masuk.');
         const p = res.pengirim;
         const hari = Math.max(1, Number(p.berlakuHari) || 7);
-        pubAkun = { email: p.email, username: p.username || '', name: p.nama || '', token: p.token, exp: Math.floor(Date.now() / 1000) + hari * 86400 - 3600 };
+        pubAkun = { email: p.email, username: p.username || '', name: p.nama || '', unit: p.unit || '', token: p.token, exp: Math.floor(Date.now() / 1000) + hari * 86400 - 3600 };
         simpanSesiPengirim(pubAkun);
         document.getElementById('form-pub-masuk').reset();
         bukaKontenPengirim();
@@ -5029,7 +5028,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
         if (!res || res.status !== 'success' || !res.pengirim) throw new Error((res && res.message) || 'Pendaftaran gagal.');
         const p = res.pengirim;
         const hari = Math.max(1, Number(p.berlakuHari) || 7);
-        pubAkun = { email: p.email, username: p.username || '', name: p.nama || '', token: p.token, exp: Math.floor(Date.now() / 1000) + hari * 86400 - 3600 };
+        pubAkun = { email: p.email, username: p.username || '', name: p.nama || '', unit: p.unit || '', token: p.token, exp: Math.floor(Date.now() / 1000) + hari * 86400 - 3600 };
         simpanSesiPengirim(pubAkun);
         document.getElementById('form-pub-daftar').reset();
         // Modal selamat; halaman pengiriman surat dibuka setelah tombol "Mulai Kirim Surat"
@@ -9383,15 +9382,15 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
       const buka = v => `pilihNavPublik('${v}'); window.scrollTo(0, 0)`;
       // Jabatan/Unit diambil sekali dari sheet Users
       const akun = pubAkun;
-      if (akun && akun.unit === undefined && hasRealAppsScriptRunner()) {
-        akun.unit = '';
+      if (akun && !akun.unitDicek && hasRealAppsScriptRunner()) {
+        akun.unitDicek = true;
         callAppsScript('profilPengirim', akun.token).then(p => {
           akun.unit = p.unit || '';
           const el = document.getElementById('hp-unit-pub');
-          if (el) el.textContent = akun.unit;
-        }).catch(() => { delete akun.unit; });
+          if (el) el.textContent = akun.unit || 'Jabatan/Unit belum diisi (lengkapi di Profil)';
+        }).catch(() => { delete akun.unitDicek; });
       }
-      document.getElementById('pub-home-hp').innerHTML = `<div class="rounded-2xl hero-gradient text-white p-4"><p class="text-[11px] text-blue-200">Selamat datang</p><p class="font-display font-extrabold text-lg leading-tight">${nama}</p><p class="text-[11px] text-blue-100" id="hp-unit-pub">${escapeHtml((pubAkun && pubAkun.unit) || '')}</p></div>
+      document.getElementById('pub-home-hp').innerHTML = `<div class="rounded-2xl hero-gradient text-white p-4"><p class="text-[11px] text-blue-200">Selamat datang</p><p class="font-display font-extrabold text-lg leading-tight">${nama}</p><p class="text-[11px] text-blue-100" id="hp-unit-pub">${escapeHtml((pubAkun && pubAkun.unit) || 'Jabatan/Unit belum diisi (lengkapi di Profil)')}</p></div>
         <p class="hp-judul">Program Layanan</p>
         ${kartuLayanan('send', 'Kirim Surat', 'Kirim surat ke UNIGHA', buka('kirim'))}
         ${kartuLayanan('radar', 'Lacak Status Surat', 'Cek dengan No. Agenda', buka('status'))}
@@ -10123,16 +10122,6 @@ function tandaiDibaca(baru) {
   };
   setInterval(gambar, 2000);
 })();
-</script>
-<script>
-// Semua role di ponsel: masuk layar penuh pada sentuhan pertama (browser mewajibkan sentuhan)
-if (matchMedia('(pointer: coarse)').matches) {
-  document.addEventListener('click', function (e) {
-    var el = document.documentElement;
-    if (document.fullscreenElement || !el.requestFullscreen || e.target.closest('input[type=file], a')) return;
-    el.requestFullscreen({ navigationUI: 'hide' }).catch(function () {});
-  }, true);
-}
 </script>
 </body>
 </html>
