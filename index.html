@@ -281,6 +281,34 @@
   #btn-abaikan { background:#fff; color:#2b0a3d; }
   .aksi-pasang button:focus-visible { outline:3px solid #1d4ed8; outline-offset:2px; }
 </style>
+<style>
+/* ===== Edit Profil (akun internal & pengirim) ===== */
+.ep-box,.ep-box *{box-sizing:border-box}
+.ep-box{width:100%;max-width:440px;max-height:92vh;max-height:92dvh;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;background:#fff;color:#0f172a;border-radius:24px;text-align:left}
+.ep-kepala{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;background:#132b6b;color:#fff;font-weight:800;font-size:16px}
+.ep-kepala button{width:40px;height:40px;margin:-8px -10px -8px 0;font-size:26px;line-height:1;color:#fff;background:transparent;cursor:pointer}
+.ep-isi{display:flex;flex-direction:column;gap:14px;padding:18px 20px}
+.ep-foto{display:flex;flex-direction:column;align-items:center;gap:10px}
+.ep-avatar{width:104px;height:104px;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#e0e9ff;color:#132b6b;font-size:32px;font-weight:800;border:3px solid #fff;box-shadow:0 0 0 2px #bfdbfe}
+.ep-avatar img{width:100%;height:100%;object-fit:cover}
+.ep-avatar [hidden]{display:none}
+.ep-ganti{min-height:44px;padding:0 20px;border-radius:99px;border:1px solid #bfdbfe;background:#eff6ff;color:#1e3a8a;font-size:13px;font-weight:700;cursor:pointer}
+.ep-ket{font-size:12px;color:#64748b;text-align:center;overflow-wrap:anywhere}
+.ep-label{display:block;margin-bottom:6px;font-size:13px;font-weight:700;color:#334155}
+.ep-input{display:block;width:100%;min-height:72px;resize:vertical;padding:11px 14px;border:1px solid #c7d7f5;border-radius:14px;background:#f8faff;font-size:16px;line-height:1.5;overflow-wrap:anywhere;field-sizing:content}
+.ep-input:focus{outline:3px solid rgba(36,87,214,.2);border-color:#2457d6;background:#fff}
+.ep-aksi{position:sticky;bottom:0;z-index:2;display:grid;grid-template-columns:1fr 1.6fr;gap:10px;padding:12px 20px calc(14px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid #e6ebf4}
+.ep-aksi button{width:100%;min-height:48px;margin:0;border-radius:99px;font-size:14px;font-weight:700;cursor:pointer}
+.ep-batal{border:1px solid #d5def0;color:#475569;background:#fff}
+.ep-simpan{background:#1d4ed8;color:#fff}
+.ep-simpan:disabled{opacity:.6}
+.x-bg .x-box.ep-box.ep-box{max-width:440px;padding:0!important}
+#modal-edit-profile{z-index:95;padding:16px}
+@media (max-width:639px){
+  #modal-edit-profile{align-items:flex-end;padding:0}
+  #modal-edit-profile .ep-box,.x-bg .x-box.ep-box.ep-box{max-width:none!important;border-radius:24px 24px 0 0}
+}
+</style>
 </head>
 <body class="bg-slate-50 antialiased selection:bg-unigha-100 selection:text-unigha-900">
   <!-- MODAL KONEKSI SERVER GAS -->
@@ -2613,30 +2641,23 @@
   </div>
 
   <!-- MODAL EDIT PROFIL -->
-  <div id="modal-edit-profile" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-blue-100 overflow-hidden">
-      <div class="px-6 py-4 hero-gradient text-white flex items-center justify-between">
-        <h3 class="font-display font-bold text-base flex items-center gap-2">
-          <i data-lucide="user-cog" class="w-4 h-4 text-sky-200"></i> Ubah Foto Profil
-        </h3>
-        <button type="button" onclick="closeModal('modal-edit-profile')" class="text-white/80 hover:text-white cursor-pointer"><i data-lucide="x" class="w-5 h-5"></i></button>
-      </div>
-      <form onsubmit="saveProfileEdit(event)" class="p-6 space-y-4">
-        <div>
-          <p id="edit-prof-name" class="text-sm font-bold text-slate-900"></p>
-          <p id="edit-prof-unit" class="text-xs text-slate-500"></p>
-        </div>
-        <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1">Foto Profil</label>
-          <div class="flex items-center gap-3">
-            <input type="file" id="edit-prof-photo" accept="image/*" onchange="handleProfilePhotoChange(event)" class="hidden" />
-            <button type="button" onclick="document.getElementById('edit-prof-photo').click()" class="px-3.5 py-2 rounded-xl border border-blue-200 bg-blue-50/60 hover:bg-blue-100 text-unigha-800 text-xs font-bold cursor-pointer">Pilih Foto</button>
-            <span id="edit-prof-photo-name" class="text-[11px] text-slate-500 truncate flex-1">Menggunakan inisial jika kosong</span>
-          </div>
-        </div>
-        <div class="flex justify-end gap-2 pt-2">
-          <button type="button" onclick="closeModal('modal-edit-profile')" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 cursor-pointer">Batal</button>
-          <button type="submit" class="px-5 py-2 rounded-xl btn-blue-gradient text-white text-xs font-bold cursor-pointer">Simpan Foto</button>
+  <div id="modal-edit-profile" class="fixed inset-0 hidden bg-slate-900/60 flex items-center justify-center">
+    <div class="ep-box" role="dialog" aria-modal="true" aria-label="Edit profil">
+      <div class="ep-kepala"><span>Edit profil</span><button type="button" aria-label="Tutup" onclick="closeModal('modal-edit-profile')">&times;</button></div>
+      <form onsubmit="saveProfileEdit(event)">
+<div class="ep-isi">
+<div class="ep-foto">
+<div class="ep-avatar"><img id="edit-prof-preview" alt="Foto profil" hidden><span id="edit-prof-initials"></span></div>
+<input type="file" id="edit-prof-photo" accept="image/*" onchange="handleProfilePhotoChange(event)" hidden>
+<button type="button" class="ep-ganti" onclick="document.getElementById('edit-prof-photo').click()">Ganti foto</button>
+<span class="ep-ket" id="edit-prof-photo-name">JPG atau PNG, dipotong persegi</span>
+</div>
+<div><label class="ep-label" for="edit-prof-name">Nama lengkap &amp; gelar</label><textarea id="edit-prof-name" class="ep-input" rows="2" maxlength="100" required onkeydown="if(event.key==='Enter')event.preventDefault()"></textarea></div>
+<div><label class="ep-label" for="edit-prof-unit">Jabatan / unit kerja</label><textarea id="edit-prof-unit" class="ep-input" rows="2" maxlength="120" required onkeydown="if(event.key==='Enter')event.preventDefault()"></textarea></div>
+</div>
+        <div class="ep-aksi">
+          <button type="button" class="ep-batal" onclick="closeModal('modal-edit-profile')">Batal</button>
+          <button type="submit" class="ep-simpan">Simpan profil</button>
         </div>
       </form>
     </div>
@@ -3400,6 +3421,14 @@
       refreshIcons();
     }
 
+    function tampilAvatarEdit(src, nama, idImg, idInisial) {
+      const img = document.getElementById(idImg), ini = document.getElementById(idInisial);
+      ini.textContent = String(nama || 'US').split(' ').filter(Boolean).map(n => n[0]).slice(0, 2).join('').toUpperCase();
+      if (src) img.src = src;
+      img.hidden = !src;
+      ini.hidden = !!src;
+    }
+
     function handleProfilePhotoChange(e) {
       const file = e.target.files && e.target.files[0];
       const nameEl = document.getElementById('edit-prof-photo-name');
@@ -3417,6 +3446,7 @@
         g.drawImage(img, (img.width - sisi) / 2, (img.height - sisi) / 2, sisi, sisi, 0, 0, 256, 256);
         tempProfilePhotoDataUrl = c.toDataURL('image/jpeg', 0.8);
         URL.revokeObjectURL(img.src);
+        tampilAvatarEdit(tempProfilePhotoDataUrl, currentUser.name, 'edit-prof-preview', 'edit-prof-initials');
       };
       img.onerror = () => showToast('File foto tidak dapat dibaca.');
       img.src = URL.createObjectURL(file);
@@ -3429,9 +3459,10 @@
       const photoInput = document.getElementById('edit-prof-photo');
       if (photoInput) photoInput.value = '';
       const photoNameEl = document.getElementById('edit-prof-photo-name');
-      if (photoNameEl) photoNameEl.textContent = currentUser.photo ? 'Foto profil tersimpan' : 'Menggunakan inisial jika kosong';
-      document.getElementById('edit-prof-name').textContent = currentUser.name || '';
-      document.getElementById('edit-prof-unit').textContent = currentUser.unit || '';
+      if (photoNameEl) photoNameEl.textContent = currentUser.photo ? 'Foto profil tersimpan' : 'Belum ada foto, memakai inisial';
+      tampilAvatarEdit(currentUser.photo, currentUser.name, 'edit-prof-preview', 'edit-prof-initials');
+      document.getElementById('edit-prof-name').value = currentUser.name || '';
+      document.getElementById('edit-prof-unit').value = currentUser.unit || '';
       document.getElementById('modal-edit-profile').classList.remove('hidden');
       refreshIcons();
     }
@@ -3439,19 +3470,35 @@
     async function saveProfileEdit(e) {
       e.preventDefault();
       if (!currentUser) return;
+      const name = document.getElementById('edit-prof-name').value.trim();
+      const unit = document.getElementById('edit-prof-unit').value.trim();
+      if (!name || !unit) return;
       const foto = tempProfilePhotoDataUrl;
-      if (!foto) { showToast('Pilih foto terlebih dahulu.'); return; }
+      let token = currentUser.token;
+      let pesan = 'Profil akun berhasil diperbarui!';
       if (hasRealAppsScriptRunner()) {
         try {
-          await withLoading('Menyimpan foto profil...', () => callAppsScript('saveFotoUser', currentUser.username, currentUser.username, foto), true);
-        } catch (err) { showToast('Foto gagal disimpan ke database.'); return; }
+          const hasil = await withLoading('Menyimpan profil...', () => callAppsScript('saveUser', { profil: true, username: currentUser.username, name: name, unit: unit }), true);
+          if (!hasil || hasil.status !== 'success') { showToast((hasil && hasil.message) || 'Profil belum tersimpan.'); return; }
+          token = hasil.token || token;
+          currentUser.token = token;
+        } catch (err) { showToast('Profil belum tersimpan ke database.'); return; }
       }
-      currentUser = { ...currentUser, photo: foto };
+      currentUser = { ...currentUser, name: name, unit: unit, token: token };
+      if (foto) {
+        try {
+          if (hasRealAppsScriptRunner()) await withLoading('Menyimpan foto profil...', () => callAppsScript('saveFotoUser', currentUser.username, currentUser.username, foto), true);
+          currentUser.photo = foto;
+        } catch (err) { pesan = 'Nama dan jabatan tersimpan, tetapi foto gagal disimpan.'; }
+      }
+      const i = daftarAkun.findIndex(u => u.username === currentUser.username);
+      if (i !== -1) daftarAkun[i] = { ...daftarAkun[i], name: name, unit: unit };
       persistSessionUser(currentUser);
       saveLocal();
-      renderUserAvatar(currentUser);
+      enterBerandaSistem(currentUser, false);
+      muatDataTambahan();
       closeModal('modal-edit-profile');
-      showToast('Foto profil berhasil diperbarui!');
+      showToast(pesan);
     }
 
     function handleLogoutAccount() {
@@ -9353,16 +9400,17 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
         callAppsScript('profilPengirim', akun.token).then(p => {
           akun.unit = p.unit || '';
           const el = document.getElementById('hp-unit-pub');
-          if (el) el.textContent = akun.unit || 'Jabatan/Unit belum diisi';
+          if (el) el.textContent = akun.unit || 'Jabatan/Unit belum diisi (lengkapi di Profil)';
         }).catch(() => { delete akun.unitDicek; });
       }
-      document.getElementById('pub-home-hp').innerHTML = `<div class="rounded-2xl hero-gradient text-white p-4"><p class="text-[11px] text-blue-200">Selamat datang</p><p class="font-display font-extrabold text-lg leading-tight">${nama}</p><p class="text-[11px] text-blue-100" id="hp-unit-pub">${escapeHtml((pubAkun && pubAkun.unit) || 'Jabatan/Unit belum diisi')}</p></div>
+      document.getElementById('pub-home-hp').innerHTML = `<div class="rounded-2xl hero-gradient text-white p-4"><p class="text-[11px] text-blue-200">Selamat datang</p><p class="font-display font-extrabold text-lg leading-tight">${nama}</p><p class="text-[11px] text-blue-100" id="hp-unit-pub">${escapeHtml((pubAkun && pubAkun.unit) || 'Jabatan/Unit belum diisi (lengkapi di Profil)')}</p></div>
         <p class="hp-judul">Program Layanan</p>
         ${kartuLayanan('send', 'Kirim Surat', 'Kirim surat ke UNIGHA', buka('kirim'))}
         ${kartuLayanan('radar', 'Lacak Status Surat', 'Cek dengan No. Agenda', buka('status'))}
         <p class="hp-judul">Layanan Lainnya</p><div class="hp-kartu hp-grid">
         ${menuIkon('inbox', 'Surat Masuk', buka('masuk'))}${menuIkon('send', 'Surat Keluar', buka('keluar'))}${menuIkon('radar', 'Cek Status', buka('status'))}${menuIkon('circle-user-round', 'Profil', buka('profil'))}</div>`;
       document.getElementById('pub-profil').innerHTML = `<p class="hp-judul">${nama}</p><p class="text-xs text-slate-500">${email}</p>` +
+        barisAksi('Edit Profil', 'editProfilPengirim()') +
         barisAksi('Notifikasi suara: ' + (notifAktif() ? 'Aktif' : 'Mati'), "ubahNotifPengirim(); tandaiNavPublikHp('profil')") +
         barisAksi('Keluar Akun', 'tanyaKeluarPortal()', 'text-rose-600');
       refreshIcons();
@@ -9691,20 +9739,29 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
   function profil() {
     pubAkun = bacaSesiPengirim(); if (!pubAkun) return;
     srv('profilPengirim', pubAkun.token).then(p => {
-      const m = modal('<strong>Profil saya</strong><img id="x-foto" alt="" style="width:72px;height:72px;border-radius:50%;object-fit:cover;display:block;margin:8px 0"><p>' + escapeHtml(p.nama) + '<br>' + escapeHtml(p.unit) +
-        '</p><input id="x-file" type="file" accept="image/*"><button type="button" class="x-btn" id="x-sv">Simpan foto</button>');
+      const m = modal('<div class="ep-kepala"><span>Edit profil</span></div><div class="ep-isi"><div class="ep-foto"><div class="ep-avatar"><img id="x-foto" alt="Foto profil" hidden><span id="x-inisial"></span></div><input type="file" id="x-file" accept="image/*" hidden><button type="button" class="ep-ganti" onclick="document.getElementById(\'x-file\').click()">Ganti foto</button><span class="ep-ket">JPG atau PNG, dipotong persegi</span></div><div><label class="ep-label" for="x-nama">Nama lengkap &amp; gelar</label><textarea id="x-nama" class="ep-input" rows="2" maxlength="100" required onkeydown="if(event.key===\'Enter\')event.preventDefault()"></textarea></div><div><label class="ep-label" for="x-unit">Jabatan / unit kerja</label><textarea id="x-unit" class="ep-input" rows="2" maxlength="120" required onkeydown="if(event.key===\'Enter\')event.preventDefault()"></textarea></div></div><div class="ep-aksi"><button type="button" class="ep-simpan" id="x-sv">Simpan profil</button></div>');
+      m.querySelector('.x-box').classList.add('ep-box');
+      const batal = m.querySelector('.x-tutup');
+      batal.textContent = 'Batal'; batal.className = 'x-tutup ep-batal';
+      m.querySelector('.ep-aksi').prepend(batal);
       let foto = '';
-      if (p.foto) $('x-foto').src = p.foto;
+      $('x-nama').value = p.nama.replace(/^'/, ''); $('x-unit').value = p.unit.replace(/^'/, ''); tampilAvatarEdit(p.foto, $('x-nama').value, 'x-foto', 'x-inisial');
       $('x-file').onchange = async e => {
         const bmp = await createImageBitmap(e.target.files[0]), c = document.createElement('canvas'), s = Math.min(bmp.width, bmp.height);
         c.width = c.height = 200;
         c.getContext('2d').drawImage(bmp, (bmp.width - s) / 2, (bmp.height - s) / 2, s, s, 0, 0, 200, 200);
-        foto = $('x-foto').src = c.toDataURL('image/jpeg', 0.8);
+        foto = c.toDataURL('image/jpeg', 0.8);
+        tampilAvatarEdit(foto, $('x-nama').value, 'x-foto', 'x-inisial');
       };
       $('x-sv').onclick = () => {
-        if (!foto) return showToast('Pilih foto terlebih dahulu.');
-        srv('profilPengirim', pubAkun.token, { foto: foto })
-          .then(() => { showToast('Foto profil disimpan.'); m.remove(); ambilFoto(); }).catch(gagal);
+        const nama = $('x-nama').value.trim(), unit = $('x-unit').value.trim();
+        if (!nama || !unit) return showToast('Nama dan Jabatan/Unit wajib diisi.');
+        $('x-sv').disabled = true;
+        srv('profilPengirim', pubAkun.token, { nama: nama, unit: unit, foto: foto }).then(r => {
+          pubAkun.name = r.nama.replace(/^'/, ''); pubAkun.unit = r.unit.replace(/^'/, '');
+          simpanSesiPengirim(pubAkun);
+          m.remove(); bukaKontenPengirim(); showToast('Profil disimpan.');
+        }).catch(e => { $('x-sv').disabled = false; gagal(e); });
       };
     }).catch(gagal);
   }
@@ -9713,14 +9770,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
     $('pub-akun-email').after(b);
     $('pub-akun-email').style.display = 'none';
   }
-  const navAsli = pilihNavPublik;
-  pilihNavPublik = function (n) {
-    navAsli(n);
-    if (n === 'profil') setTimeout(() => {
-      const b = document.createElement('button'); b.type = 'button'; b.className = 'x-btn'; b.textContent = 'Ubah foto profil'; b.onclick = profil;
-      $('pub-profil').appendChild(b);
-    }, 0);
-  };
+  window.editProfilPengirim = profil;
 
   // Akun online: semua peran tampil, yang aktif di atas
   barisOnline = a => {
