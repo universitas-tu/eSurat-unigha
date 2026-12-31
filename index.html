@@ -42,6 +42,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
     <link rel="manifest" href="/manifest.json">
 <meta name="theme-color" content="#1d4ed8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <script>
   // Ditangkap di awal karena browser bisa mengirimnya sebelum halaman selesai dimuat
   window.addEventListener('beforeinstallprompt', function (e) {
@@ -697,6 +699,8 @@
                 <div id="wrapper-nama-penandatangan">
                   <label id="label-nama-penandatangan" class="block text-xs font-bold text-slate-700 mb-1.5">Yang Tandatangan (Readonly)</label>
                   <input type="text" id="input-nama-penandatangan" readonly oninput="syncPenandatanganManual()" value="Dr. Heri Fajri, M. Pd" class="w-full rounded-xl border border-blue-200 bg-slate-100 px-3.5 py-2.5 text-sm font-semibold text-unigha-950 focus:outline-none" />
+                  <label class="block text-xs font-bold text-slate-700 mt-2 mb-1.5">NIDN Penandatangan</label>
+                  <input type="text" id="input-nidn" inputmode="numeric" maxlength="30" onfocus="isiNidn()" placeholder="Ketik NIDN..." class="w-full rounded-xl border border-blue-200 bg-white px-3.5 py-2.5 text-sm" />
                 </div>
                 <div id="wrapper-pengirim-masuk" class="hidden">
                   <label class="block text-xs font-bold text-slate-700 mb-1.5">Pengirim *</label>
@@ -1877,6 +1881,12 @@
                   <p class="text-[11px] text-slate-400">Foto surat dipindai dan dijadikan PDF (bisa beberapa halaman) &middot; maks. 2 MB</p>
                 </div>
               </div>
+              <div class="mt-4">
+                <label class="block text-xs font-bold text-slate-700 mb-1">Template surat (opsional)</label>
+                <p class="text-[11px] text-slate-500 mb-2">Unggah jika surat harus mengikuti template tertentu. PDF, DOC, atau gambar, maks. 2 MB per file.</p>
+                <div id="pub-template-list" class="space-y-2"><input type="file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" onchange="cekTemplate(this)" class="block w-full text-xs" /></div>
+                <button type="button" id="pub-template-tambah" onclick="tambahTemplate()" class="hidden mt-2 text-xs font-bold text-unigha-700">+ Tambahkan lampiran template</button>
+              </div>
             </div>
             <button type="submit" class="w-full py-3.5 rounded-xl btn-blue-gradient text-white text-sm font-bold shadow-md flex items-center justify-center gap-2 cursor-pointer"><i data-lucide="send" class="w-4 h-4"></i> Kirim Surat ke UNIGHA</button>
           </form>
@@ -2339,6 +2349,7 @@
           <div>
             <label id="edt-label-pengirim" class="block text-xs font-bold text-slate-700 mb-1.5">Pengirim *</label>
             <input type="text" id="edt-pengirim" required class="w-full rounded-xl border border-blue-200 bg-white px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-unigha-500 focus:outline-none" />
+            <input type="text" id="edt-nidn" maxlength="30" placeholder="NIDN penandatangan" class="w-full mt-2 rounded-xl border border-blue-200 bg-white px-3.5 py-2.5 text-sm" />
           </div>
           <div>
             <label id="edt-label-tujuan" class="block text-xs font-bold text-slate-700 mb-1.5">Tujuan *</label>
@@ -2495,8 +2506,8 @@
           <div class="text-xs font-sans mb-4" style="text-align: right;">Sigli, <span id="prev-tanggal"></span></div>
           <div class="text-xs mb-6 font-sans">
             <table class="space-y-1">
-              <tr><td class="w-24 py-0.5 text-slate-600">Kode / Nomor</td><td class="px-2">:</td><td id="prev-nomor" class="font-bold"></td></tr>
-              <tr><td class="py-0.5 text-slate-600">Jenis Surat</td><td class="px-2">:</td><td id="prev-sifat"></td></tr>
+              <tr><td id="prev-label-nomor" class="w-24 py-0.5 text-slate-600">Kode / Nomor</td><td class="px-2">:</td><td id="prev-nomor" class="font-bold"></td></tr>
+              <tr><td id="prev-label-sifat" class="py-0.5 text-slate-600">Jenis Surat</td><td class="px-2">:</td><td id="prev-sifat"></td></tr>
               <tr><td class="py-0.5 text-slate-600">Perihal</td><td class="px-2">:</td><td id="prev-perihal" class="font-bold"></td></tr>
               <tr id="prev-lampiran-row" class="hidden"><td class="py-0.5 text-slate-600">Berkas File</td><td class="px-2">:</td><td id="prev-lampiran" class="font-semibold text-unigha-700"></td></tr>
             </table>
@@ -2513,8 +2524,8 @@
           <div class="flex justify-end font-sans mt-8">
             <div class="w-64 text-xs" style="margin-left: auto; width: 16rem;">
               <p class="font-bold text-slate-800" id="prev-pengirim"></p>
-              <div class="h-20"></div>
-              <p class="text-[11px] text-unigha-700 font-semibold">Universitas Jabal Ghafur</p>
+              <div id="prev-ruang" class="h-20"></div>
+              <p id="prev-instansi" class="text-[11px] text-unigha-700 font-semibold">Universitas Jabal Ghafur</p>
             </div>
           </div>
         </div>
@@ -3536,6 +3547,7 @@
     function pengirimTampilSurat(s) {
       const dari = String(s.pengirim || '').trim();
       if (s.jenis === 'Masuk') return (dari && dari !== String(s.inputBy || '').trim()) ? dari : '-';
+      if (s.jenis === 'Keluar' && s.unit && !dari.includes('(')) return s.unit;
       return jabatanSaja(dari);
     }
 
@@ -3685,7 +3697,18 @@
           hiddenPengirim.value = fixedName ? `${val} (${fixedName})` : val;
         }
       }
+      isiNidn();
       checkDuplicateSuratReadonly();
+    }
+
+    // NIDN terakhir milik nama yang sama diisikan otomatis
+    function isiNidn() {
+      const el = document.getElementById('input-nidn');
+      const nama = (document.getElementById('input-nama-penandatangan')?.value || '').trim();
+      if (!el || (el.value && el.dataset.nama === nama)) return;
+      const lama = daftarSurat.find(x => x.nidn && x.pengirim === nama);
+      el.value = lama ? lama.nidn : '';
+      el.dataset.nama = nama;
     }
 
     function syncPenandatanganManual() {
@@ -4171,10 +4194,10 @@
         if (jabSel === '__TAMBAHKAN__') {
           const jabMan = (document.getElementById('input-pejabat-jabatan-manual')?.value || '').trim();
           unitFinal = jabMan || 'Pejabat UNIGHA';
-          pengirimFinal = (jabMan && namaTtd) ? `${jabMan} (${namaTtd})` : (jabMan || namaTtd || 'Pejabat UNIGHA');
+          pengirimFinal = namaTtd || jabMan || 'Pejabat UNIGHA';
         } else {
           unitFinal = jabSel;
-          pengirimFinal = namaTtd ? `${jabSel} (${namaTtd})` : jabSel;
+          pengirimFinal = namaTtd || jabSel;
         }
       } else {
         unitFinal = actor;
@@ -4191,6 +4214,7 @@
         tglDiterima: tglTerima,
         unit: unitFinal,
         pengirim: pengirimFinal,
+        nidn: jenis === 'Keluar' ? document.getElementById('input-nidn').value.trim() : '',
         tujuan: document.getElementById('input-tujuan').value.trim(),
         perihal: perihalVal,
         isi: document.getElementById('input-isi').value.trim() || (isMasuk ? '' : perihalVal),
@@ -5464,6 +5488,30 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
       try { return localStorage.getItem('unigha_tahun_aktif') || 'ALL'; } catch (e) { return 'ALL'; }
     }
 
+    const isianTemplate = () => [...document.querySelectorAll('#pub-template-list input')];
+    function cekTemplate(el) {
+      if (el.files[0] && el.files[0].size > 2 * 1024 * 1024) { el.value = ''; showToast('Ukuran template maksimal 2 MB.'); }
+      document.getElementById('pub-template-tambah').classList.toggle('hidden', !isianTemplate().some(i => i.files[0]) || isianTemplate().length >= 5);
+    }
+    function tambahTemplate() {
+      const baru = isianTemplate()[0].cloneNode();
+      baru.value = '';
+      document.getElementById('pub-template-list').appendChild(baru);
+      cekTemplate(baru);
+    }
+    function resetTemplate() {
+      isianTemplate().slice(1).forEach(i => i.remove());
+      document.getElementById('pub-template-tambah').classList.add('hidden');
+    }
+    function bacaTemplate() {
+      return Promise.all(isianTemplate().filter(i => i.files[0]).map(i => new Promise((ok, no) => {
+        const r = new FileReader();
+        r.onload = () => ok({ nama: i.files[0].name, dataUrl: r.result });
+        r.onerror = no;
+        r.readAsDataURL(i.files[0]);
+      })));
+    }
+
     async function handlePublicSubmit(e) {
       e.preventDefault();
       pubAkun = bacaSesiPengirim();
@@ -5505,11 +5553,12 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
         akunPengguna: pubAkun.username || pubAkun.name || pubAkun.email   // tersimpan di kolom Q (Akun_Pengguna)
       };
 
+      const templates = await bacaTemplate();
       daftarSurat.unshift(suratMasukBaru);
       if (hasBackend()) {
         const res = hasRealAppsScriptRunner()
-          ? await withLoading('Mengirim surat...', () => callAppsScript('kirimSuratPublik', Object.assign({}, suratMasukBaru, { emailPengirim: pubAkun.email, token: pubAkun.token })).catch(() => null), true)
-          : await postToGAS({ action: 'CREATE_SURAT', data: Object.assign({}, suratMasukBaru, { emailPengirim: pubAkun.email, token: pubAkun.token }) });
+          ? await withLoading('Mengirim surat...', () => callAppsScript('kirimSuratPublik', Object.assign({}, suratMasukBaru, { templates: templates, emailPengirim: pubAkun.email, token: pubAkun.token })).catch(() => null), true)
+          : await postToGAS({ action: 'CREATE_SURAT', data: Object.assign({}, suratMasukBaru, { templates: templates, emailPengirim: pubAkun.email, token: pubAkun.token }) });
         if (!res || res.status !== 'success') {
           daftarSurat = daftarSurat.filter(x => x !== suratMasukBaru);
           if (res && res.sesiHabis) { hapusSesiPengirim(); pubAkun = null; mulaiGerbangPengirim(); }
@@ -5520,6 +5569,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
         suratMasukBaru.lampiran = res.lampiran || '';
         suratMasukBaru.lampiranNama = res.lampiranNama || '';
         suratMasukBaru.lampiranDataUrl = '';
+        suratMasukBaru.template = res.template || '';
         if (res.lampiranWarning) showToast('Lampiran gagal diunggah: ' + res.lampiranWarning);
       }
       addNotif('Surat Masuk Baru (Page Bebas)', `${suratMasukBaru.id} dari ${pengirim}: ${perihal}`);
@@ -5544,7 +5594,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
       };
       document.getElementById('receipt-code').textContent = suratMasukBaru.id;
       tampilResiKirim(lastBuktiKirim);
-      e.target.reset(); isiPenanggungJawab();
+      e.target.reset(); isiPenanggungJawab(); resetTemplate();
       pubUploadedFileMeta = { name: '', dataUrl: '' };
       const pubFileLabel = document.getElementById('pub-uploaded-file-name');
       if (pubFileLabel) pubFileLabel.textContent = 'Belum ada file dipilih (PDF, DOC, JPG/PNG)';
@@ -7240,6 +7290,8 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
       document.getElementById('edt-tanggal').value = String(s.tanggal || '').slice(0, 10);
       document.getElementById('edt-tgl-terima').value = String(s.tglDiterima || s.tanggal || '').slice(0, 10);
       document.getElementById('edt-pengirim').value = s.pengirim || '';
+      document.getElementById('edt-nidn').value = s.nidn || '';
+      document.getElementById('edt-nidn').classList.toggle('hidden', s.jenis !== 'Keluar');
       document.getElementById('edt-tujuan').value = s.tujuan || '';
       document.getElementById('edt-perihal').value = s.perihal || '';
       document.getElementById('edt-label-akun').textContent = isMasuk ? 'Akun Pengguna Pengirim' : 'Kirim ke Akun Pengguna Terdaftar';
@@ -7336,6 +7388,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
         tanggal: tanggal,
         tglDiterima: isMasuk ? (val('edt-tgl-terima') || tanggal) : tanggal,
         pengirim: val('edt-pengirim'),
+        nidn: val('edt-nidn'),
         tujuan: val('edt-tujuan'),
         perihal: perihal,
         akunPengguna: document.getElementById('edt-akun').value
@@ -7363,7 +7416,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
       const backup = Object.assign({ disposisiKe: '' }, s);
       Object.assign(s, {
         nomor: data.nomor, tanggal: data.tanggal, tglDiterima: data.tglDiterima,
-        pengirim: data.pengirim, tujuan: data.tujuan, perihal: data.perihal, akunPengguna: data.akunPengguna
+        pengirim: data.pengirim, nidn: data.nidn, tujuan: data.tujuan, perihal: data.perihal, akunPengguna: data.akunPengguna
       });
       if (isMasuk) {
         s.sifat = data.sifat;
@@ -7460,24 +7513,39 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
           : '';
       }
 
-      document.getElementById('prev-nomor').textContent = isSuratKeluar ? `${s.kodeSurat} • ${s.nomor}` : ([s.id, s.nomor].filter((v, i, a) => v && a.indexOf(v) === i).join(' • ') || '-');
+      document.getElementById('prev-nomor').textContent = isSuratKeluar ? (s.nomor || '-') : ([s.id, s.nomor].filter((v, i, a) => v && a.indexOf(v) === i).join(' • ') || '-');
       document.getElementById('prev-sifat').textContent = s.jenis === 'Masuk' ? `Surat Masuk (${s.sifat || 'Biasa'})` : `Surat ${s.jenis}`;
       document.getElementById('prev-perihal').textContent = s.perihal;
       document.getElementById('prev-tanggal').textContent = tglLembar(s.tanggal);
       document.getElementById('prev-tujuan').textContent = s.tujuan || 'Universitas Jabal Ghafur';
       document.getElementById('prev-isi').textContent = s.isi || s.perihal;
-      document.getElementById('prev-pengirim').textContent = s.pengirim || 'Pimpinan UNIGHA';
+      const elTtd = document.getElementById('prev-pengirim');
+      document.getElementById('prev-label-nomor').textContent = isSuratKeluar ? 'Nomor' : 'Kode / Nomor';
+      document.getElementById('prev-label-sifat').textContent = isSuratKeluar ? 'Lamp' : 'Jenis Surat';
+      document.getElementById('prev-ruang').style.display = isSuratKeluar ? 'none' : '';
+      document.getElementById('prev-instansi').style.display = isSuratKeluar ? 'none' : '';
+      if (isSuratKeluar) {
+        document.getElementById('prev-sifat').textContent = hasBerkas(s) ? '1 berkas' : '-';
+        const t = penandatanganSurat(s);
+        elTtd.innerHTML = `${escapeHtml(t.jabatan)}<div style="height:72px;line-height:72px">&nbsp;</div><u>${escapeHtml(t.nama)}</u><br>NIDN. ${escapeHtml(s.nidn || '-')}`;
+      } else {
+        elTtd.textContent = s.pengirim || 'Pimpinan UNIGHA';
+      }
 
       const lampRow = document.getElementById('prev-lampiran-row');
       const lampCell = document.getElementById('prev-lampiran');
       if (lampRow && lampCell) {
-        if (s.lampiran && (!isSuratKeluar || hasBerkas(s))) {
+        if (!isSuratKeluar && (s.lampiran || s.template)) {
           lampRow.classList.remove('hidden');
           if (/^https:\/\//.test(s.lampiran)) {
             lampCell.innerHTML = `<a href="${escapeHtml(s.lampiran)}" target="_blank" rel="noopener" class="underline">${escapeHtml(s.lampiranNama || 'Buka di Google Drive')}</a>`;
           } else {
             lampCell.textContent = s.lampiran;
           }
+          String(s.template || '').split('\n').filter(Boolean).forEach(baris => {
+            const [nama, url] = baris.split('|');
+            if (/^https:\/\//.test(url || '')) lampCell.insertAdjacentHTML('beforeend', `<div><a href="${escapeHtml(url)}" target="_blank" rel="noopener" class="underline">Template: ${escapeHtml(nama)}</a></div>`);
+          });
         } else {
           lampRow.classList.add('hidden');
           lampCell.textContent = '';
@@ -7673,6 +7741,8 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
             .mb-6 { margin-bottom: 24px; }
             .mt-8 { margin-top: 32px; }
             .h-20 { height: 80px; }
+            body { display: flex; flex-direction: column; min-height: 298mm; }
+            #x-ttd { margin-top: auto !important; }
           </style>
         </head>
         <body>${area.innerHTML}</body>
@@ -9414,7 +9484,18 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
     return d;
   }
 
-  // Pratinjau Surat Keluar: barcode tanda tangan
+  // Keterangan input di dasar kertas (memakai tabel agar rapi saat dicetak / Word)
+  function kaki(k) {
+    const isi = [['Diinput oleh', k.inputOleh], ['Waktu input', k.waktuInput], ['Jenis surat', 'Surat ' + k.jenis], ['No. Resi', k.resi]];
+    const qr = document.createElement('div'), d = document.createElement('div');
+    new QRCode(qr, { text: unescape(encodeURIComponent(isi.concat([['Nomor', k.nomor]]).map(b => b.join(': ')).join('\n').slice(0, 600))), width: 240, height: 240, correctLevel: QRCode.CorrectLevel.M });
+    d.style.cssText = 'margin-top:48px;border-top:1px solid #94a3b8;padding-top:6px;font-size:9px;line-height:1.5';
+    d.innerHTML = '<table><tr><td style="padding-right:10px"><img width="64" height="64" src="' + qr.querySelector('canvas').toDataURL() + '"></td><td>' +
+      isi.map(b => b[0] + ': ' + escapeHtml(b[1] || '-')).join('<br>') + '</td></tr></table>';
+    return d;
+  }
+
+  // Pratinjau Surat Keluar: keterangan + barcode
   const pratinjau = openPreviewModal;
   openPreviewModal = function (id) {
     pratinjau(id);
@@ -9423,7 +9504,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
     if (!s || s.jenis !== 'Keluar' || !currentUser) return;
     srv('ketSurat', currentUser.token, id).then(k => {
       if (activePreviewSurat.id !== id || $('x-ttd')) return;
-      const d = ttd(k); d.id = 'x-ttd'; $('prev-pengirim').parentElement.appendChild(d);
+      const d = kaki(k); d.id = 'x-ttd'; $('surat-preview-print-area').appendChild(d);
     }).catch(gagal);
   };
 
@@ -9456,7 +9537,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
         '<table style="margin-top:14px">' + br('Nomor', e(k.nomor)) + br('Lampiran', k.adaBerkas ? '1 berkas' : '-') + br('Hal', '<b>' + e(k.perihal) + '</b>') + '</table>' +
         '<p style="margin:16px 0">Kepada Yth.<br><b>' + e(k.tujuan) + '</b><br>di - Tempat</p><p>Dengan hormat,</p>' +
         '<p style="white-space:pre-line;text-align:justify;margin:14px 0">' + e(isi) + '</p>' +
-        '<div style="margin:24px 0 0 auto;width:max-content;max-width:100%"><b>' + e(k.jabatan) + ',</b><div class="x-qr" style="margin:6px 0"></div><b><u>' + e(k.oleh) + '</u></b></div></div></div>' +
+        '<div style="margin:24px 0 0 auto;width:max-content;max-width:100%"><b>' + e(k.jabatan) + ',</b><div class="x-qr" style="margin:6px 0"></div><b><u>' + e(k.oleh) + '</u></b>' + (k.nidn ? '<br>NIDN. ' + e(k.nidn) : '') + '</div></div></div>' +
         '<button type="button" class="x-btn x-cetak">Cetak / Simpan PDF</button></div>' +
         '<div id="x-p2" style="display:none;padding-top:12px"></div>');
       const q = s => m.querySelector(s);
@@ -10031,6 +10112,16 @@ function tandaiDibaca(baru) {
   };
   setInterval(gambar, 2000);
 })();
+</script>
+<script>
+// Pengirim Bebas di ponsel: masuk layar penuh pada sentuhan (browser mewajibkan ada sentuhan)
+if (/[?&]mode=pengirim/.test(location.search) && matchMedia('(pointer: coarse)').matches) {
+  document.addEventListener('click', function (e) {
+    var el = document.documentElement;
+    if (document.fullscreenElement || !el.requestFullscreen || e.target.closest('input[type=file], a')) return;
+    el.requestFullscreen({ navigationUI: 'hide' }).catch(function () {});
+  });
+}
 </script>
 </body>
 </html>
