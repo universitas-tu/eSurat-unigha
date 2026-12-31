@@ -693,7 +693,7 @@ function kirimSuratPublik(data) {
     jenis: 'Masuk', kodeSurat: '', nomor: amankanTeks_(d.nomor, 100) || '-',
     tanggal: tanggalSurat, tglDiterima: hariIni, unit: 'Portal Publik',
     pengirim: pengirim, kontak: kontakDenganEmail_(d.kontak, akunGoogle.email), tujuan: amankanTeks_(d.tujuan, 100),
-    perihal: perihal, isi: amankanTeks_(d.isi || d.perihal, 3000), sifat: 'Penting',
+    perihal: perihal, isi: amankanTeks_(d.isi || d.perihal, 3000), sifat: ['Biasa', 'Penting', 'Segera', 'Rahasia'].indexOf(String(d.sifat)) >= 0 ? String(d.sifat) : 'Biasa',
     lampiran: amankanTeks_(d.lampiran, 150), lampiranDataUrl: String(d.lampiranDataUrl || ''),
     status: 'Menunggu Disposisi', inputBy: 'Pengirim Bebas (' + pengirim.replace(/^'/, '') + ') <' + akunGoogle.email + '>',
     akunPengguna: String(sesi.username).trim()   // disimpan ke kolom Q (Akun_Pengguna)
