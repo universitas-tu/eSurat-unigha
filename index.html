@@ -9381,7 +9381,17 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
       const nama = escapeHtml((pubAkun && (pubAkun.name || pubAkun.username)) || '');
       const email = escapeHtml((pubAkun && pubAkun.email) || '');
       const buka = v => `pilihNavPublik('${v}'); window.scrollTo(0, 0)`;
-      document.getElementById('pub-home-hp').innerHTML = `<div class="rounded-2xl hero-gradient text-white p-4"><p class="text-[11px] text-blue-200">Selamat datang</p><p class="font-display font-extrabold text-lg leading-tight">${nama}</p><p class="text-[11px] text-blue-100">${email}</p></div>
+      // Jabatan/Unit diambil sekali dari sheet Users
+      const akun = pubAkun;
+      if (akun && akun.unit === undefined && hasRealAppsScriptRunner()) {
+        akun.unit = '';
+        callAppsScript('profilPengirim', akun.token).then(p => {
+          akun.unit = p.unit || '';
+          const el = document.getElementById('hp-unit-pub');
+          if (el) el.textContent = akun.unit;
+        }).catch(() => { delete akun.unit; });
+      }
+      document.getElementById('pub-home-hp').innerHTML = `<div class="rounded-2xl hero-gradient text-white p-4"><p class="text-[11px] text-blue-200">Selamat datang</p><p class="font-display font-extrabold text-lg leading-tight">${nama}</p><p class="text-[11px] text-blue-100" id="hp-unit-pub">${escapeHtml((pubAkun && pubAkun.unit) || '')}</p></div>
         <p class="hp-judul">Program Layanan</p>
         ${kartuLayanan('send', 'Kirim Surat', 'Kirim surat ke UNIGHA', buka('kirim'))}
         ${kartuLayanan('radar', 'Lacak Status Surat', 'Cek dengan No. Agenda', buka('status'))}
@@ -9716,7 +9726,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
   function profil() {
     pubAkun = bacaSesiPengirim(); if (!pubAkun) return;
     srv('profilPengirim', pubAkun.token).then(p => {
-      const m = modal('<strong>Profil saya</strong><img id="x-foto" alt="" style="width:72px;height:72px;border-radius:50%;object-fit:cover;display:block;margin:8px 0"><p>' + escapeHtml(p.nama) + '<br>' + escapeHtml(p.email) +
+      const m = modal('<strong>Profil saya</strong><img id="x-foto" alt="" style="width:72px;height:72px;border-radius:50%;object-fit:cover;display:block;margin:8px 0"><p>' + escapeHtml(p.nama) + '<br>' + escapeHtml(p.unit) +
         '</p><input id="x-unit" placeholder="Jabatan / instansi"><input id="x-file" type="file" accept="image/*"><button type="button" class="x-btn" id="x-sv">Simpan profil</button>');
       let foto = '';
       $('x-unit').value = p.unit; if (p.foto) $('x-foto').src = p.foto;
@@ -9727,12 +9737,13 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
         foto = $('x-foto').src = c.toDataURL('image/jpeg', 0.8);
       };
       $('x-sv').onclick = () => srv('profilPengirim', pubAkun.token, { unit: $('x-unit').value, foto: foto })
-        .then(() => { showToast('Profil disimpan.'); m.remove(); ambilFoto(); }).catch(gagal);
+        .then(p => { pubAkun.unit = p.unit || ''; if ($('hp-unit-pub')) $('hp-unit-pub').textContent = pubAkun.unit; showToast('Profil disimpan.'); m.remove(); ambilFoto(); }).catch(gagal);
     }).catch(gagal);
   }
   if ($('pub-akun-email')) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'x-btn'; b.textContent = 'Profil saya'; b.onclick = profil;
     $('pub-akun-email').after(b);
+    $('pub-akun-email').style.display = 'none';
   }
   const navAsli = pilihNavPublik;
   pilihNavPublik = function (n) {
@@ -10114,13 +10125,13 @@ function tandaiDibaca(baru) {
 })();
 </script>
 <script>
-// Pengirim Bebas di ponsel: masuk layar penuh pada sentuhan (browser mewajibkan ada sentuhan)
-if (/[?&]mode=pengirim/.test(location.search) && matchMedia('(pointer: coarse)').matches) {
+// Semua role di ponsel: masuk layar penuh pada sentuhan pertama (browser mewajibkan sentuhan)
+if (matchMedia('(pointer: coarse)').matches) {
   document.addEventListener('click', function (e) {
     var el = document.documentElement;
     if (document.fullscreenElement || !el.requestFullscreen || e.target.closest('input[type=file], a')) return;
     el.requestFullscreen({ navigationUI: 'hide' }).catch(function () {});
-  });
+  }, true);
 }
 </script>
 </body>
