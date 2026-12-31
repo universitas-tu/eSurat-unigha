@@ -3701,16 +3701,30 @@
     }
 
     // NIDN terakhir milik nama yang sama diisikan otomatis
+    function nidnTetap(nama) {
+      const daftar = [
+        [/\bsafrijal\b/i, '0129087402'],
+        [/\bheri\s+fajri\b/i, '1326058601'],
+        [/\bdrs\.?\s*basri\b/i, '0025056102']
+      ];
+      const cocok = daftar.find(d => d[0].test(String(nama || '')));
+      return cocok ? cocok[1] : '';
+    }
+
     function isiNidn() {
       const el = document.getElementById('input-nidn');
       const nama = (document.getElementById('input-nama-penandatangan')?.value || '').trim();
-      if (!el || (el.value && el.dataset.nama === nama)) return;
+      if (!el) return;
+      const tetap = nidnTetap(nama);
+      if (tetap) { el.value = tetap; el.dataset.nama = nama; return; }
+      if (el.value && el.dataset.nama === nama) return;
       const lama = daftarSurat.find(x => x.nidn && x.pengirim === nama);
       el.value = lama ? lama.nidn : '';
       el.dataset.nama = nama;
     }
 
     function syncPenandatanganManual() {
+      isiNidn();
       const jenis = document.getElementById('input-jenis').value;
       const namaPenandatangan = (document.getElementById('input-nama-penandatangan')?.value || '').trim();
       const hiddenPengirim = document.getElementById('input-pengirim');
@@ -7289,7 +7303,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
       document.getElementById('edt-tanggal').value = String(s.tanggal || '').slice(0, 10);
       document.getElementById('edt-tgl-terima').value = String(s.tglDiterima || s.tanggal || '').slice(0, 10);
       document.getElementById('edt-pengirim').value = s.pengirim || '';
-      document.getElementById('edt-nidn').value = s.nidn || '';
+      document.getElementById('edt-nidn').value = s.nidn || (s.jenis === 'Keluar' ? nidnTetap(s.pengirim) : '');
       document.getElementById('edt-nidn').classList.toggle('hidden', s.jenis !== 'Keluar');
       document.getElementById('edt-tujuan').value = s.tujuan || '';
       document.getElementById('edt-perihal').value = s.perihal || '';
@@ -7526,7 +7540,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
       if (isSuratKeluar) {
         document.getElementById('prev-sifat').textContent = hasBerkas(s) ? '1 berkas' : '-';
         const t = penandatanganSurat(s);
-        elTtd.innerHTML = `${escapeHtml(t.jabatan)}<div style="height:72px;line-height:72px">&nbsp;</div><u>${escapeHtml(t.nama)}</u><br>NIDN. ${escapeHtml(s.nidn || '-')}`;
+        elTtd.innerHTML = `${escapeHtml(t.jabatan)}<div style="height:72px;line-height:72px">&nbsp;</div><u>${escapeHtml(t.nama)}</u><br>NIDN. ${escapeHtml(s.nidn || nidnTetap(s.pengirim) || '-')}`;
       } else {
         elTtd.textContent = s.pengirim || 'Pimpinan UNIGHA';
       }
