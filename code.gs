@@ -602,6 +602,7 @@ function pengirimDariAkun_(akun) {
     username: String(akun.Username).trim(),
     email: emailAkun_(akun),
     nama: String(akun.Nama_Lengkap || '').replace(/^'/, ''),
+    unit: String(akun.Jabatan_Unit || '').replace(/^'/, ''),
     token: buatToken_(akun),
     berlakuHari: MASA_SESI_HARI
   };
