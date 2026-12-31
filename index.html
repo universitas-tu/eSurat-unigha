@@ -4193,7 +4193,7 @@
           return;
         }
         dataBaru.id = res.id;
-        if (!isMasuk) dataBaru.nomor = res.nomor || dataBaru.nomor;
+        dataBaru.nomor = res.nomor || dataBaru.nomor;
         dataBaru.lampiran = res.lampiran || '';
         dataBaru.lampiranNama = res.lampiranNama || '';
         dataBaru.lampiranId = res.lampiranId || '';
@@ -4212,6 +4212,7 @@
       showToast(`Surat ${jenis} (${jenis === 'Masuk' ? dataBaru.id : dataBaru.kodeSurat}) berhasil disimpan!` + (dataBaru.akunPengguna ? ` Terkait akun: ${dataBaru.akunPengguna}.` : ''));
       if (peringatanBerkas) showToast('Data tersimpan, tetapi lampiran gagal: ' + peringatanBerkas);
       switchTab(jenis === 'Masuk' ? 'surat-masuk' : 'surat-keluar');
+      if (isMasuk && bolehLembarAwal()) bukaLembarSurat(dataBaru, true);
     }
 
     function applyWordTemplate() {
@@ -6643,6 +6644,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
             <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${suratSelesai(s) ? 'bg-emerald-100 text-emerald-800' : s.status === 'Menunggu Disposisi' ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-unigha-900'}">${escapeHtml(suratSelesai(s) ? 'Selesai' : s.status)}</span>
           </td>
           <td class="py-3 px-4 text-right whitespace-nowrap space-x-1">
+            ${bolehLembarAwal() ? `<button type="button" title="Lembar Disposisi Awal" onclick="bukaLembarSurat('${escapeHtml(s.id)}', true)" class="px-2 py-1.5 rounded-lg bg-white border border-blue-200 hover:bg-blue-50 text-unigha-800 text-[11px] font-bold inline-flex items-center gap-1 align-middle cursor-pointer"><i data-lucide="printer" class="w-3.5 h-3.5"></i> Lembar Awal</button>` : ''}
             <button type="button" title="Disposisi" aria-label="Disposisi" onclick="openDisposisiModal('${escapeHtml(s.id)}')" class="p-1.5 rounded-lg btn-blue-gradient text-white cursor-pointer"><i data-lucide="git-fork" class="w-3.5 h-3.5"></i></button>
             <button type="button" title="Pratinjau surat" aria-label="Pratinjau surat" onclick="openPreviewModal('${escapeHtml(s.id)}')" class="p-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-unigha-800 cursor-pointer"><i data-lucide="eye" class="w-3.5 h-3.5"></i></button>
             <button type="button" title="Edit surat" aria-label="Edit surat" onclick="openEditSurat('${escapeHtml(s.id)}')" class="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 cursor-pointer"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
@@ -6679,7 +6681,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
             <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${riwayat.length ? 'bg-blue-100 text-unigha-900' : 'bg-amber-100 text-amber-800'}">${riwayat.length ? 'Dalam Proses' : 'Menunggu Disposisi'}</span>
           </div>
           <p class="text-xs font-bold text-slate-900">${escapeHtml(surat.perihal)}</p>
-          <p class="text-[11px] text-slate-500">${escapeHtml(surat.pengirim || '-')} &bull; Diterima ${escapeHtml(formatTglBulan(surat.tglDiterima || surat.tanggal))}</p>
+          <p class="text-[11px] text-slate-500">Agenda: <b class="font-mono">${escapeHtml(surat.id)}</b> &bull; ${escapeHtml(surat.pengirim || '-')} &bull; Diterima ${escapeHtml(formatTglBulan(surat.tglDiterima || surat.tanggal))}</p>
           ${htmlRiwayatDisposisi(riwayat)}
           <div class="pt-1 mt-auto flex flex-wrap justify-end gap-2">
             <button type="button" onclick="openDisposisiModal('${sid}')" class="px-3 py-1.5 rounded-lg bg-white border border-blue-200 hover:bg-blue-50 text-unigha-800 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"><i data-lucide="git-fork" class="w-3.5 h-3.5"></i> ${riwayat.length ? 'Lanjutkan Disposisi' : 'Buat Disposisi'}</button>
@@ -6776,7 +6778,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
     // Pemberi disposisi disimpan di awal catatan "[Dari: ...]" agar struktur sheet tidak berubah
     function suratDariDisposisi(d) {
       return daftarSurat.find(s => s.jenis === 'Masuk' && s.id === d.idSurat) ||
-        daftarSurat.find(s => s.jenis === 'Masuk' && s.nomor && s.nomor === d.noSurat) || null;
+        (!/^SM-\d+$/i.test(d.idSurat || '') && daftarSurat.find(s => s.jenis === 'Masuk' && s.nomor && s.nomor === d.noSurat)) || null;
     }
 
     function kunciSurat(d) {
@@ -6930,51 +6932,35 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
       bukaLembarSurat(activePreviewSurat);
     }
 
-    function bukaLembarSurat(s) {
-      if (typeof s === 'string') s = daftarSurat.find(x => x.id === s);
-      if (!s) return;
-      const idx = daftarDisposisi.findIndex(d => d.idSurat === s.id || (s.nomor && d.noSurat === s.nomor));
-      if (idx >= 0) {
-        openCetakLembarDisposisi(idx);
-        return;
-      }
-      // Belum didisposisikan: lembar tetap tampil berisi data surat
-      const tujuan = disposisiKeSurat(s);
-      openCetakLembarDisposisi(-1, {
-        idSurat: s.id, noAgenda: s.id, noSurat: s.nomor, tanggalSurat: s.tanggal,
-        asalSurat: s.pengirim, tanggalTerima: s.tglDiterima || s.tanggal,
-        sifat: s.sifat, perihal: s.perihal, ditujukan: tujuan === '-' ? '' : tujuan
-      });
+    function bolehLembarAwal() {
+      const r = String((currentUser && currentUser.role) || '').trim().toLowerCase();
+      return r === 'administrator' || r === 'operator';
     }
 
-    function openCetakLembarDisposisi(idx, dataLangsung) {
-      let d = dataLangsung || daftarDisposisi[idx];
-      if (!d) return;
-      let kepadaTerakhir = '';
-      const riwayat = dataLangsung ? [] : riwayatDisposisi(kunciSurat(d));
-      if (riwayat.length) {
-        const diteruskan = riwayat.filter(r => !r.selesai);
-        kepadaTerakhir = diteruskan.length ? diteruskan[diteruskan.length - 1].kepada : '';
-        d = Object.assign({}, riwayat[0].data, {
-          ditujukan: [...new Set(diteruskan.map(r => r.kepada))].join('; '),
-          instruksi: diteruskan.map(r => r.instruksi).join('; ')
-        });
-      }
-      const suratTerkait = daftarSurat.find(s => s.id === d.idSurat || s.nomor === (d.noSurat || d.idSurat)) || {};
+    // awal = true: lembar sebelum alur disposisi (tanpa instruksi dan memori)
+    function bukaLembarSurat(s, awal) {
+      if (typeof s === 'string') s = daftarSurat.find(x => x.id === s && x.jenis === 'Masuk');
+      if (s) openCetakLembarDisposisi(s, awal === true);
+    }
 
-      const noSurat = d.noSurat || suratTerkait.nomor || d.idSurat || '-';
-      const tglSurat = d.tanggalSurat || suratTerkait.tanggal || '-';
-      const asalSurat = d.asalSurat || suratTerkait.pengirim || '-';
-      const tglTerima = d.tanggalTerima || d.waktu || suratTerkait.tglDiterima || new Date().toLocaleDateString('id-ID');
-      const noAgenda = d.noAgenda || suratTerkait.id || ('AGD-' + String(idx + 1).padStart(3, '0'));
-      const sifatMentah = String(suratTerkait.sifat || d.sifat || 'Biasa').trim().toLowerCase();
+    function openCetakLembarDisposisi(s, awal) {
+      const riwayat = awal ? [] : riwayatDisposisi(s.id);
+      const diteruskan = riwayat.filter(r => !r.selesai);
+      const ke = disposisiKeSurat(s);
+      const suratTerkait = s;
+      const noSurat = s.nomor || '-';
+      const tglSurat = s.tanggal || '-';
+      const asalSurat = s.pengirim || '-';
+      const tglTerima = s.tglDiterima || s.tanggal || '-';
+      const noAgenda = s.id;
+      const sifatMentah = String(suratTerkait.sifat || 'Biasa').trim().toLowerCase();
       // Cocokkan dengan data Surat Masuk (tahan huruf besar/kecil, spasi, dan teks ganda)
       const sifatVal = sifatMentah.includes('rahasia') ? 'rahasia'
         : sifatMentah.includes('segera') ? 'segera'
         : sifatMentah.includes('penting') ? 'penting'
         : sifatMentah.includes('biasa') ? 'biasa' : '';
-      const perihal = d.perihal || suratTerkait.perihal || '-';
-      const kepada = d.ditujukan || d.kepada || '';
+      const perihal = s.perihal || '-';
+      const kepada = riwayat.length ? [...new Set(diteruskan.map(r => r.kepada))].join('; ') : (awal || ke === '-' ? '' : ke);
 
       document.getElementById('ld-no-surat').textContent = noSurat;
       document.getElementById('ld-tgl-surat').textContent = tglLembar(tglSurat);
@@ -7109,7 +7095,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
       // Kertas F4 215 x 330 mm, margin 8 x 10 mm. Isi diperkecil otomatis bila terlalu panjang.
       win.document.write(`<!DOCTYPE html><html lang="id"><head><meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>Lembar Disposisi UNIGHA (F4)</title>
+        <title>Lembar Disposisi ${escapeHtml(document.getElementById('ld-no-agenda').textContent)} UNIGHA (F4)</title>
         <style>
           @page { size: 215mm 330mm; margin: 8mm 10mm; }
           html, body { margin: 0; padding: 0; background: #fff; color: #0f172a; font-family: Tahoma, Arial, sans-serif; }
@@ -7139,7 +7125,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
       isiTanggalCetakDisposisi();
       const area = document.getElementById('lembar-disposisi-print-area');
       if (!area) return;
-      const noSurat = (document.getElementById('ld-no-surat')?.textContent || 'Disposisi').replace(/[^a-zA-Z0-9_-]/g, '_');
+      const noSurat = (document.getElementById('ld-no-agenda')?.textContent || 'Disposisi').replace(/[^a-zA-Z0-9_-]/g, '_');
       const docWord = `
         <html xmlns:o='urn:schemas-microsoft-com:office:office'
               xmlns:w='urn:schemas-microsoft-com:office:word'
