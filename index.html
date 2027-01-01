@@ -2934,9 +2934,9 @@
       // Link utama: Beranda bila sudah login, selain itu halaman Login
       const bukaHalamanAwal = (params) => {
         document.documentElement.classList.remove('rute-user');
-        // Ajakan Install berada di dalam login pegawai; pindahkan agar tampil juga di /user
+        // Jendela Install berlaku sama untuk Admin/Operator dan User, sebelum maupun sesudah login
         const pasang = document.getElementById('modal-pasang');
-        if (pasang && params && params.mode === 'pengirim') document.body.appendChild(pasang);
+        if (pasang) document.body.appendChild(pasang);
         // Akun internal (Admin/Operator/Pimpinan) tidak boleh masuk ke Portal Pengirim Bebas
         if (params && params.mode === 'pengirim' && !getSavedSessionUser()) {
           switchAppMode('public');
