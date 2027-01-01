@@ -274,9 +274,24 @@ function izinkanKirimWA() {
 
 /** Simpan token Fonnte (khusus Administrator). Token tidak pernah dikirim balik ke browser. */
 function aturTokenWA_(token) {
-  const t = String(token || '').trim();
-  if (t.length < 10) return { status: 'error', message: 'Token tidak valid.' };
+  const t = String(token || '').replace(/\s/g, '');
+  if (!t) return { status: 'error', message: 'Token masih kosong. Salin token perangkat dari fonnte.com.' };
+  let j;
+  try {
+    const res = UrlFetchApp.fetch('https://api.fonnte.com/device', {
+      method: 'post', headers: { Authorization: t }, muteHttpExceptions: true
+    });
+    j = JSON.parse(res.getContentText());
+  } catch (err) {
+    return { status: 'error', message: 'Server tidak dapat memeriksa token. Jalankan izinkanKirimWA di editor Apps Script. (' + ((err && err.message) || err) + ')' };
+  }
+  if (j.status !== true) {
+    return { status: 'error', message: 'Token ditolak Fonnte (' + (j.reason || 'tidak dikenal') + '). Salin token perangkat dari menu Device, bukan kata sandi.' };
+  }
   PropertiesService.getScriptProperties().setProperty('FONNTE_TOKEN', t);
+  if (j.device_status !== 'connect') {
+    return { status: 'error', message: 'Token benar dan sudah disimpan, tetapi WhatsApp belum terhubung. Pindai QR di fonnte.com, lalu kirim lagi.' };
+  }
   return { status: 'success' };
 }
 
