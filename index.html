@@ -3200,7 +3200,7 @@
       // Akun Pimpinan: hanya menu Disposisi; akun lain: semua menu sesuai role
       document.querySelectorAll('#sidebar nav > *').forEach(el => {
         if (el.id === 'nav-group-setting' || el.id === 'nav-group-admin') return;
-        el.hidden = pimpinan && !['nav-disposisi', 'nav-registrasi', 'nav-surat-saya', 'nav-tembusan'].includes(el.id);
+        el.hidden = pimpinan && !['nav-disposisi', 'nav-registrasi', 'nav-surat-saya'].includes(el.id);
       });
       const pubBtn = document.querySelector('button[onclick="bukaPagePengirim()"].hdr-primary');
       if (pubBtn) pubBtn.hidden = pimpinan;
@@ -9417,8 +9417,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
       const pimpinan = isPimpinan();
       const kartu = pimpinan
         ? kartuLayanan('git-fork', 'Disposisi', document.getElementById('badge-disposisi').textContent + ' tugas menunggu', "switchTab('disposisi')") +
-          kartuLayanan('mails', 'Kotak Surat Saya', suratKotak('terima').length + ' surat untuk Anda', "switchTab('surat-saya')") +
-          kartuLayanan('mail-open', 'Surat Tembusan', 'Baca dan unduh tembusan', 'bukaSuratTembusan()')
+          kartuLayanan('mails', 'Kotak Surat Saya', suratKotak('terima').length + ' surat untuk Anda', "switchTab('surat-saya')")
         : kartuLayanan('inbox', 'Surat Masuk', document.getElementById('badge-masuk').textContent + ' surat tercatat', "switchTab('surat-masuk')") +
           kartuLayanan('send', 'Surat Keluar', document.getElementById('badge-keluar').textContent + ' surat tercatat', "switchTab('surat-keluar')") +
           kartuLayanan('mail-open', 'Surat Tembusan', 'Baca dan unduh tembusan', 'bukaSuratTembusan()');
