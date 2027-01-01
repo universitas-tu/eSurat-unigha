@@ -40,12 +40,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-    <link rel="manifest" href="/manifest.json">
-<script>
+    <script>
+  document.write('<link rel="manifest" href="' + (/^\/user\/?$/.test(location.pathname) ? '/manifest-user.json' : '/manifest.json') + '">');
   // Link /user: langsung tampilkan login User sejak halaman dibuka/di-refresh (tanpa kedip login pegawai)
   if (/^\/user\/?$/.test(location.pathname)) {
-    // Aplikasi yang dipasang dari link ini terbuka di /user, layar penuh tanpa bilah alamat
-    document.querySelector('link[rel="manifest"]').href = '/manifest-user.json';
     try {
       if (!sessionStorage.getItem('unigha_session_user') && !localStorage.getItem('unigha_session_user'))
         document.documentElement.classList.add('rute-user');
@@ -9955,8 +9953,15 @@ google.script.run.withSuccessHandler(function (r) {
     setTimeout(() => { modal.hidden = true; }, 5000);
   }
 
+  // Tombol Install baru aktif setelah browser siap, agar sekali klik langsung muncul "Instal aplikasi"
+  let habisTunggu = false;
+  setTimeout(() => { habisTunggu = true; tampilkan(); }, 10000);
+
   function tampilkan() {
     if (proses) return;
+    const menunggu = !window.ajakanPasang && !habisTunggu && !/iphone|ipad|ipod/i.test(navigator.userAgent);
+    tombol.disabled = menunggu;
+    tombol.textContent = menunggu ? 'Menyiapkan...' : 'Install';
     const sudahTerpasang = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true || baca(localStorage, 'unigha_terpasang');
     // Tampil setiap kali link dibuka/di-refresh selama belum dipasang.
     // Di link Apps Script aplikasi tidak bisa dipasang, jadi tidak ditampilkan.
