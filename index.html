@@ -9837,15 +9837,17 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
   async function jendelaTembusan(id) {
     const r = await callAppsScript('tautanTembusan', id);
     if (r.status !== 'success') return showToast(r.message);
-    const pesan = nama => '*Tembusan Surat ' + (r.dari || '') + '*\nUniversitas Jabal Ghafur\n\nYth. ' + nama +
-      '\nNomor: ' + r.nomor + '\nPerihal: ' + r.perihal + '\n\nKlik untuk melihat dan mengunduh surat (tanpa akun):\n' + r.url;
+    const pesan = p => ['*' + ('TEMBUSAN SURAT ' + String(r.dari || '').toUpperCase()).trim() + '*', '_Universitas Jabal Ghafur_', '',
+      'Yth. *' + p.nama + '*', 'Nomor : ' + r.nomor, 'Perihal : ' + r.perihal, '',
+      p.akun ? '\ud83d\udc49 *Klik untuk melihat tembusan:*' : '\ud83d\udc49 *Klik untuk melihat dan mengunduh surat:*',
+      r.url + (p.akun ? '&a=1' : '')].join('\n');
     const gaya = 'display:block;width:100%;box-sizing:border-box;text-align:center;margin-top:8px;padding:11px;border-radius:12px;font-weight:700;font-size:13px;border:0;cursor:pointer;';
     const m = modal('<strong>Kirim Tembusan via WhatsApp</strong>' + r.penerima.map(p => {
       const wa = String(p.wa || '').replace(/\D/g, '').replace(/^0/, '62').replace(/^8/, '628');
       return '<div style="margin-top:12px;font-size:13px;overflow-wrap:anywhere"><b>' + escapeHtml(p.nama) + '</b> &middot; ' +
         (wa ? escapeHtml(wa.replace(/^62/, '0')) : 'pilih kontak di WhatsApp') +
         '<a data-wa style="' + gaya + 'background:#15803d;color:#fff;text-decoration:none" target="_blank" rel="noopener" href="' +
-        escapeHtml('https://wa.me/' + wa + '?text=' + encodeURIComponent(pesan(p.nama))) + '">Kirim WA</a></div>';
+        escapeHtml('https://wa.me/' + wa + '?text=' + encodeURIComponent(pesan(p))) + '">Kirim WA</a></div>';
     }).join('') +
       '<a style="' + gaya + 'background:#eff6ff;color:#1d4ed8;text-decoration:none" target="_blank" rel="noopener" href="' + escapeHtml(r.url) + '">Lihat tampilan penerima</a>' +
       '<button type="button" data-salin style="' + gaya + 'background:#eff6ff;color:#1d4ed8">Salin tautan surat</button>' +
@@ -9886,35 +9888,87 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
       await jendelaTembusan(id);
     } catch (e) { gagal(e); }
   };
-  // Tautan tembusan (?surat=..&k=..): hanya lihat, baca, dan unduh surat tanpa login
+  // Tautan tembusan (?surat=..&k=..): baca dan unduh tanpa login; pemilik akun diarahkan ke Surat Saya
+  const sesiInternal = () => { try { return getSavedSessionUser(); } catch (e) { return null; } };
   (async () => {
     const q = new URLSearchParams(location.search);
     if (!q.get('surat') || !q.get('k')) return;
+    const param = 'tembusan=' + encodeURIComponent(q.get('surat')) + '&k=' + encodeURIComponent(q.get('k'));
+    const masukSistem = !!(sesiInternal() || bacaSesiPengirim());
+    const tujuan = (sesiInternal() ? '/?' : '/user?') + param;
+    if (q.get('a') === '1' && masukSistem) return location.replace(tujuan);
     const layar = document.createElement('div');
     layar.id = 'lihat-bebas';
-    document.head.insertAdjacentHTML('beforeend', '<style>@media print{body > *:not(#lihat-bebas){display:none!important}#lihat-bebas{display:block!important;position:static!important;overflow:visible!important}#lihat-bebas button,#lihat-bebas a{display:none!important}}</style>');
-    layar.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#f8fafc;overflow:auto;padding:20px;color:#0f172a';
-    const tulis = isi => { layar.innerHTML = '<div style="max-width:720px;margin:0 auto;overflow-wrap:anywhere"><h2 style="font-size:18px;font-weight:800">Tembusan Surat<br><small style="font-weight:400;color:#64748b">Universitas Jabal Ghafur</small></h2>' + isi + '</div>'; };
-    tulis('<p style="margin-top:16px">Memuat surat...</p>');
+    document.head.insertAdjacentHTML('beforeend', '<style>#lihat-bebas .lb{max-width:640px;margin:0 auto;overflow-wrap:anywhere}#lihat-bebas .kartu{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:10px 12px;margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;font-size:13px;line-height:1.35}#lihat-bebas .kartu small{display:block;color:#64748b;font-size:11px}#lihat-bebas .lebar{grid-column:1/-1}#lihat-bebas .tb{display:block;box-sizing:border-box;width:100%;margin-top:8px;padding:11px;border-radius:12px;text-align:center;font-weight:700;font-size:14px;background:#1d4ed8;color:#fff;border:0;text-decoration:none}#lihat-bebas .tb.muda{background:#eff6ff;color:#1d4ed8}#lihat-bebas iframe{width:100%;height:62vh;margin-top:8px;border:1px solid #cbd5e1;border-radius:12px;background:#fff}@media print{body > *:not(#lihat-bebas){display:none!important}#lihat-bebas{display:block!important;position:static!important;overflow:visible!important}#lihat-bebas .tb{display:none!important}}</style>');
+    layar.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#f8fafc;overflow:auto;padding:calc(8px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom));color:#0f172a';
+    const tulis = (isi, dari) => { layar.innerHTML = '<div class="lb"><h2 style="font-size:16px;font-weight:800;line-height:1.3;margin:0">Tembusan Surat ' + escapeHtml(dari || '') + '<br><small style="font-weight:400;font-size:12px;color:#64748b">Universitas Jabal Ghafur</small></h2>' + isi + '</div>'; };
+    tulis('<p style="margin-top:12px">Memuat surat...</p>');
     document.body.appendChild(layar);
-    const tombol = 'display:inline-block;margin:8px 8px 0 0;padding:12px 18px;border-radius:12px;background:#1d4ed8;color:#fff;font-weight:700;border:0';
     try {
       const r = await srv('lihatSuratBebas', q.get('surat'), q.get('k'));
-      if (r.status !== 'success') return tulis('<p style="margin-top:16px">' + escapeHtml(r.message) + '</p>');
-      const dari = (r.baris.find(x => x[0] === 'Dari') || [])[1] || '';
-      const judul = html => html.replace('Tembusan Surat<br>', 'Tembusan Surat ' + escapeHtml(dari) + '<br>');
-      tulis(r.baris.map(x => '<p style="margin-top:12px"><small style="color:#64748b">' + x[0] + '</small><br><b>' + escapeHtml(x[1]) + '</b></p>').join('') +
-        '<p style="margin-top:12px;white-space:pre-wrap">' + escapeHtml(r.isi) + '</p>' +
+      if (r.status !== 'success') return tulis('<p style="margin-top:12px">' + escapeHtml(r.message) + '</p>');
+      const nilai = n => (r.baris.find(x => x[0] === n) || [])[1] || '-';
+      const sel = (n, lebar) => '<div' + (lebar ? ' class="lebar"' : '') + '><small>' + n + '</small><b>' + escapeHtml(nilai(n)) + '</b></div>';
+      const akun = masukSistem
+        ? '<a class="tb" href="' + escapeHtml(tujuan) + '">Lihat di Surat Saya</a>'
+        : '<a class="tb" href="' + escapeHtml('/user?' + param) + '">Sudah punya akun? Masuk ke Surat Saya</a>' +
+          '<a class="tb muda" href="' + escapeHtml('/user?' + param + '&daftar=1') + '">Belum Punya Akun? Daftar Di Sini</a>';
+      tulis('<div class="kartu">' + sel('Nomor') + sel('Tanggal') + sel('Dari') + sel('Kepada') + sel('Perihal', true) +
+        (r.isi ? '<div class="lebar" style="white-space:pre-wrap">' + escapeHtml(r.isi) + '</div>' : '') + '</div>' +
         r.berkas.map(f => {
           const id = encodeURIComponent(f.id);
           return f.id
-            ? '<iframe title="Berkas surat" src="https://drive.google.com/file/d/' + id + '/preview" style="width:100%;height:70vh;margin-top:16px;border:1px solid #cbd5e1;border-radius:12px"></iframe>' +
-              '<a style="' + tombol + '" target="_blank" rel="noopener" href="https://drive.google.com/uc?export=download&id=' + id + '">Unduh berkas</a>'
-            : '<a style="' + tombol + '" target="_blank" rel="noopener" href="' + escapeHtml(f.url) + '">Buka berkas</a>';
+            ? '<iframe title="Berkas surat" src="https://drive.google.com/file/d/' + id + '/preview"></iframe>' +
+              '<a class="tb" target="_blank" rel="noopener" href="https://drive.google.com/uc?export=download&id=' + id + '">Unduh berkas</a>'
+            : '<a class="tb" target="_blank" rel="noopener" href="' + escapeHtml(f.url) + '">Buka berkas</a>';
         }).join('') +
-        (r.berkas.length ? '' : '<button type="button" style="' + tombol + '" onclick="window.print()">Cetak / simpan PDF</button>'));
-      layar.querySelector('h2').innerHTML = judul(layar.querySelector('h2').innerHTML);
-    } catch (e) { tulis('<p style="margin-top:16px">Surat gagal dimuat. Periksa koneksi lalu muat ulang halaman.</p>'); }
+        (r.berkas.length ? '' : '<button type="button" class="tb" onclick="window.print()">Cetak / simpan PDF</button>') +
+        akun, nilai('Dari'));
+    } catch (e) { tulis('<p style="margin-top:12px">Surat gagal dimuat. Periksa koneksi lalu muat ulang halaman.</p>'); }
+  })();
+  // Setelah masuk atau daftar (?tembusan=..&k=..): simpan surat ke akun lalu buka di Surat Saya
+  (() => {
+    const q = new URLSearchParams(location.search);
+    if (q.get('tembusan') && q.get('k')) {
+      sessionStorage.setItem('unigha_tembusan', JSON.stringify({ id: q.get('tembusan'), k: q.get('k') }));
+      if (q.get('daftar') === '1') window.addEventListener('load', () => setTimeout(() => {
+        if (!sesiInternal() && !bacaSesiPengirim()) pilihTabGerbang('daftar');
+      }, 300));
+      history.replaceState(null, '', location.pathname);
+    }
+    let tunda = null;
+    try { tunda = JSON.parse(sessionStorage.getItem('unigha_tembusan')); } catch (e) {}
+    if (!tunda) return;
+    let sibuk = false;
+    const jam = setInterval(async () => {
+      if (sibuk) return;
+      const pegawai = sesiInternal() && currentUser && currentUser.token;
+      const portal = !pegawai && bacaSesiPengirim();
+      if (!pegawai && !(portal && !document.getElementById('pub-konten').classList.contains('hidden'))) return;
+      sibuk = true;
+      try {
+        const r = await srv('klaimTembusan', pegawai ? currentUser.token : portal.token, tunda.id, tunda.k);
+        clearInterval(jam);
+        sessionStorage.removeItem('unigha_tembusan');
+        if (r.status !== 'success') return showToast(r.message);
+        if (pegawai) {
+          switchTab('surat-saya');
+          // Data bisa masih dimuat: tunggu sampai surat muncul (maks. 20 detik)
+          for (let n = 0; n < 20; n++) {
+            await sinkronSenyap();
+            if (daftarSurat.some(s => s.id === r.id && String(s.akunPengguna || '').toLowerCase().split(';').includes(akunSaya()))) {
+              renderKotakSurat();
+              return openPreviewModal(r.id);
+            }
+            await new Promise(ok => setTimeout(ok, 1000));
+          }
+        } else {
+          pilihNavPublik('masuk');
+          muatSuratSaya();
+          lihatBerkasSaya(r.id);
+        }
+      } catch (e) { clearInterval(jam); gagal(e); }
+    }, 700);
   })();
   function tombolLampiran() {
     document.querySelectorAll('#internal-app-layout button[onclick^="openPreviewModal(\'"]:not([data-x])').forEach(b => {
