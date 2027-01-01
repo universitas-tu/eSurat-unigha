@@ -159,7 +159,7 @@ function doPost(e) {
     // Hanya fungsi berikut yang boleh dipanggil dari luar
     const boleh = { api, authenticateUser, kirimSuratPublik, cekStatusPublik, getInfoPublik,
       getWebAppUrl, daftarPengirim, masukPengirim, suratSayaPengirim, ambilLampiranSaya,
-      hadirPengirim, mintaKodeSandi, gantiSandi, ketSurat, profilPengirim, infoPush, daftarPerangkat };
+      hadirPengirim, mintaKodeSandi, gantiSandi, ketSurat, ambilTemplateSurat, profilPengirim, infoPush, daftarPerangkat };
     if (!Object.prototype.hasOwnProperty.call(boleh, req.rpc)) throw new Error('Perintah tidak dikenali.');
     const hasil = boleh[req.rpc].apply(null, req.args || []);
     out = { ok: true, hasil: hasil === undefined ? null : hasil };
@@ -816,6 +816,25 @@ function suratSayaPengirim(token) {
 }
 
 /** Portal publik: unduh berkas surat milik akun yang sedang masuk (hanya surat atas akun tersebut). */
+function ambilTemplateSurat(token, noAgenda, urutan) {
+  let sesi = null;
+  try { sesi = cekSesi_(token); } catch (err) { sesi = null; }
+  if (!sesi) return { status: 'error', message: 'Sesi berakhir. Silakan masuk kembali.' };
+  if (sesi.pengirim || sesi.pimpinan) return { status: 'error', message: 'Hanya Admin/Operator yang dapat mengunduh template.' };
+  const id = String(noAgenda || '').trim().toUpperCase();
+  const ss = getDatabaseSpreadsheet_();
+  const names = getAllSuratSheetNames_();
+  for (let i = 0; i < names.length; i++) {
+    const r = readSheetObjects_(ss.getSheetByName(names[i])).find(x => String(x.No_Agenda || '').trim().toUpperCase() === id);
+    if (!r) continue;
+    const baris = String(r.Lampiran_Template || '').split('\n').filter(Boolean)[Number(urutan)];
+    const fileId = extractDriveFileId_(String(baris || '').split('|')[1]);
+    if (!fileId) return { status: 'error', message: 'Template tidak ditemukan.' };
+    return getLampiranData_(fileId);
+  }
+  return { status: 'error', message: 'Surat tidak ditemukan.' };
+}
+
 function ambilLampiranSaya(token, noAgenda) {
   let sesi = null;
   try { sesi = cekSesi_(token); } catch (err) { sesi = null; }
