@@ -159,7 +159,7 @@ function doPost(e) {
     // Hanya fungsi berikut yang boleh dipanggil dari luar
     const boleh = { api, authenticateUser, kirimSuratPublik, cekStatusPublik, getInfoPublik,
       getWebAppUrl, daftarPengirim, masukPengirim, suratSayaPengirim, ambilLampiranSaya,
-      hadirPengirim, mintaKodeSandi, gantiSandi, ketSurat, ambilTemplateSurat, lihatSuratBebas, profilPengirim, infoPush, daftarPerangkat };
+      hadirPengirim, mintaKodeSandi, gantiSandi, ketSurat, ambilTemplateSurat, lihatSuratBebas, klaimTembusan, profilPengirim, infoPush, daftarPerangkat };
     if (!Object.prototype.hasOwnProperty.call(boleh, req.rpc)) throw new Error('Perintah tidak dikenali.');
     const hasil = boleh[req.rpc].apply(null, req.args || []);
     out = { ok: true, hasil: hasil === undefined ? null : hasil };
@@ -302,8 +302,10 @@ function kirimTembusanOtomatis_(noAgenda) {
   if (t.status !== 'success') return t;
   const hasil = t.penerima.map(p => {
     if (!p.wa) return { nama: p.nama, ok: false, alasan: 'No. WA kosong' };
-    const pesan = ('*Tembusan Surat ' + t.dari).trim() + '*\nYth. ' + p.nama + '\nNomor: ' + t.nomor + '\nPerihal: ' + t.perihal +
-      '\n\nKlik untuk melihat dan mengunduh surat (tanpa akun):\n' + ALAMAT_APLIKASI + '/' + t.query;
+    const pesan = ['*' + ('TEMBUSAN SURAT ' + t.dari.toUpperCase()).trim() + '*', '_Universitas Jabal Ghafur_', '',
+      'Yth. *' + p.nama + '*', 'Nomor : ' + t.nomor, 'Perihal : ' + t.perihal, '',
+      p.akun ? '\ud83d\udc49 *Klik untuk melihat tembusan:*' : '\ud83d\udc49 *Klik untuk melihat dan mengunduh surat:*',
+      ALAMAT_APLIKASI + '/' + t.query + (p.akun ? '&a=1' : '')].join('\n');
     try {
       const res = UrlFetchApp.fetch('https://api.fonnte.com/send', {
         method: 'post', headers: { Authorization: token }, muteHttpExceptions: true,
@@ -341,9 +343,10 @@ function kunciTautan_(r) {
 function tautanTembusan_(noAgenda) {
   const r = cariSuratTembusan_(noAgenda);
   if (!r) return { status: 'error', message: 'Surat dengan tembusan tidak ditemukan.' };
+  const nomorBerakun = akunBerWA_().map(u => u.wa);
   const penerima = String(r.Tembusan).split(';').filter(Boolean).map(t => {
     const [nama, wa] = t.split('|');
-    return { nama: nama.replace(/^'/, '').trim(), wa: String(wa || '').replace(/\D/g, '') };
+    return { nama: nama.replace(/^'/, '').trim(), wa: String(wa || '').replace(/\D/g, ''), akun: nomorBerakun.indexOf(normalWA_(wa)) > -1 };
   });
   const query = '?surat=' + encodeURIComponent(String(r.No_Agenda).trim()) + '&k=' + kunciTautan_(r);
   return {
@@ -351,6 +354,38 @@ function tautanTembusan_(noAgenda) {
     nomor: String(r.Nomor_Surat || ''), perihal: String(r.Perihal || ''),
     url: ALAMAT_APLIKASI + '/' + query
   };
+}
+
+/** Akun yang membuka tautan tembusan: surat itu disimpan ke Surat Saya miliknya. Wajib sesi sah dan kunci tautan. */
+function klaimTembusan(token, noAgenda, kunci) {
+  const sesi = cekSesi_(token);
+  if (!sesi) return { status: 'error', message: 'Sesi berakhir. Silakan masuk kembali.' };
+  return denganKunci_(() => {
+    const r = cariSuratTembusan_(noAgenda);
+    if (!r || kunci !== kunciTautan_(r)) return { status: 'error', message: 'Tautan tidak berlaku atau surat sudah dihapus.' };
+    const ss = getDatabaseSpreadsheet_();
+    const id = String(r.No_Agenda).trim();
+    const names = getAllSuratSheetNames_();
+    for (let n = 0; n < names.length; n++) {
+      const sheet = ss.getSheetByName(names[n]);
+      if (!sheet || sheet.getLastRow() < 2) continue;
+      const data = sheet.getDataRange().getValues();
+      const h = data[0].map(x => String(x).trim());
+      const kAgenda = h.indexOf('No_Agenda'), kJenis = h.indexOf('Jenis'), kAkun = h.indexOf('Akun_Pengguna');
+      if (kAgenda < 0 || kJenis < 0 || kAkun < 0) continue;
+      for (let i = 1; i < data.length; i++) {
+        if (String(data[i][kAgenda]).trim() !== id || String(data[i][kJenis]).trim().toLowerCase() !== 'keluar') continue;
+        const akun = String(data[i][kAkun] || '').split(';').map(x => x.trim()).filter(Boolean);
+        if (!akun.some(a => a.toLowerCase() === sesi.username.toLowerCase())) {
+          akun.push(sesi.username);
+          sheet.getRange(i + 1, kAkun + 1).setValue(akun.join(';'));
+          SpreadsheetApp.flush();
+        }
+        return { status: 'success', id: id };
+      }
+    }
+    return { status: 'error', message: 'Surat tidak ditemukan.' };
+  });
 }
 
 /** Publik (tanpa login): hanya membaca satu surat, dan hanya dengan kunci tautan yang benar. */
