@@ -9565,6 +9565,13 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
         '<div id="x-p2" style="display:none;padding-top:12px"></div>');
       const q = s => m.querySelector(s);
       q('.x-box').style.maxWidth = 'calc(216mm + 64px)';
+      if (internal(id) && templateSurat(id).length) {
+        const w = document.createElement('div');
+        w.style.cssText = 'margin-top:10px;padding:10px 12px;border:1px solid #bfdbfe;border-radius:12px;background:#eff6ff';
+        w.innerHTML = '<b style="font-size:12px">Template dari pengirim</b>';
+        isiTemplate(w, id);
+        q('#x-p1').before(w);
+      }
       q('.x-qr').appendChild(ttd(k).querySelector('img'));
       let dimuat = false;
       const tab = n => {
@@ -9670,6 +9677,30 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
   const internal = id => currentUser && currentUser.role !== 'User Pimpinan' && daftarSurat.some(s => s.id === id && s.jenis === 'Masuk');
   const lihatLama = openPreviewModal;
   openPreviewModal = id => internal(id) ? pratinjauSurat(id, 1, currentUser.token) : lihatLama(id);
+  // Operator/Admin: unduh Template (opsional) yang diunggah pengirim
+  const templateSurat = id => String((daftarSurat.find(s => s.id === id) || {}).template || '')
+    .split('\n').filter(Boolean).map(b => { const [nama, url] = b.split('|'); return { nama, url }; });
+  async function unduhTemplate(id, i, tombol) {
+    tombol.disabled = true;
+    try {
+      const r = await srv('ambilTemplateSurat', currentUser.token, id, i);
+      if (r.status !== 'success') return showToast(r.message || 'Template gagal diunduh.');
+      const a = document.createElement('a');
+      a.href = dataUrlToBlobUrl(r.dataUrl).url;
+      a.download = templateSurat(id)[i].nama;
+      document.body.appendChild(a); a.click(); a.remove();
+    } catch (e) { gagal(e); }
+    finally { tombol.disabled = false; }
+  }
+  function isiTemplate(wadah, id) {
+    wadah.insertAdjacentHTML('beforeend', templateSurat(id).map((t, i) =>
+      '<div style="margin-top:6px;font-size:12px;overflow-wrap:anywhere"><button type="button" class="x-btn" data-t="' + i + '">Unduh</button>' + escapeHtml(t.nama) +
+      (/^https:\/\//.test(t.url || '') ? ' &middot; <a class="x-link" target="_blank" rel="noopener" href="' + escapeHtml(t.url) + '">Buka di Drive</a>' : '') + '</div>').join(''));
+    wadah.querySelectorAll('[data-t]').forEach(b => b.onclick = () => unduhTemplate(id, Number(b.dataset.t), b));
+  }
+  function bukaTemplate(id) {
+    isiTemplate(modal('<strong>Template Surat ' + escapeHtml(id) + '</strong><div></div>').querySelector('strong').nextSibling, id);
+  }
   function tombolLampiran() {
     document.querySelectorAll('#internal-app-layout button[onclick^="openPreviewModal(\'"]:not([data-x])').forEach(b => {
       b.dataset.x = 1;
@@ -9680,7 +9711,15 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
       l.className = b.className; l.style.marginLeft = '4px';
       l.innerHTML = '<i data-lucide="paperclip" style="width:14px;height:14px;display:inline-block"></i>';
       l.onclick = ev => { ev.stopPropagation(); pratinjauSurat(id, 2, currentUser.token); };
-      b.after(l); refreshIcons();
+      b.after(l);
+      if (templateSurat(id).length) {
+        const t = l.cloneNode(false);
+        t.title = 'Unduh template surat'; t.setAttribute('aria-label', 'Unduh template surat');
+        t.innerHTML = '<i data-lucide="download" style="width:14px;height:14px;display:inline-block"></i>';
+        t.onclick = ev => { ev.stopPropagation(); bukaTemplate(id); };
+        l.after(t);
+      }
+      refreshIcons();
     });
   }
   new MutationObserver(tombolLampiran).observe($('internal-app-layout'), { childList: true, subtree: true });
