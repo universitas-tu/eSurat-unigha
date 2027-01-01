@@ -1,7 +1,7 @@
 {
-  "name": "E-Surat UNIGHA - User",
-  "short_name": "E-Surat User",
-  "start_url": "/user",
+  "name": "E-Surat Admin/Operator",
+  "short_name": "E-Surat Admin",
+  "start_url": "/",
   "scope": "/",
   "display": "fullscreen",
   "background_color": "#ffffff",
@@ -26,22 +26,8 @@
       "purpose": "maskable"
     }
   ],
-  "id": "/user",
-  "description": "Sistem Administrasi TU-Unigha.",
-  "shortcuts": [
-    {
-      "name": "Portal Pengirim Surat",
-      "short_name": "Kirim Surat",
-      "url": "/user",
-      "icons": [
-        {
-          "src": "/icon-192.png",
-          "sizes": "192x192",
-          "type": "image/png"
-        }
-      ]
-    }
-  ],
+  "id": "/",
+  "description": "Sistem Administrasi TU-Unigha untuk Admin/Operator.",
   "display_override": [
     "fullscreen",
     "standalone"
