@@ -181,10 +181,14 @@ function sheetKontak_() {
 }
 
 function daftarKontakTembusan_() {
-  return readSheetObjects_(sheetKontak_())
-    .map(r => ({ nama: String(r.Nama || '').replace(/^'/, ''), wa: String(r.No_WA || '').replace(/\D/g, '').replace(/^0/, '62').replace(/^8/, '628') }))
-    .filter(k => k.nama && k.wa)
-    .sort((x, y) => x.nama.localeCompare(y.nama));
+  // Kontak yang disimpan + akun yang sudah punya No. WA (satu nomor tampil sekali)
+  const peta = {};
+  akunBerWA_().forEach(u => { peta[u.wa] = { nama: u.nama, wa: u.wa }; });
+  readSheetObjects_(sheetKontak_()).forEach(r => {
+    const k = { nama: String(r.Nama || '').replace(/^'/, ''), wa: normalWA_(r.No_WA) };
+    if (k.nama && k.wa) peta[k.wa] = k;
+  });
+  return Object.keys(peta).map(w => peta[w]).sort((x, y) => x.nama.localeCompare(y.nama));
 }
 
 // Nomor yang sama = kontak yang sama: namanya diperbarui, tidak digandakan
@@ -200,6 +204,103 @@ function simpanKontakTembusan_(nama, nomor) {
   sheet.getRange(baris, 1, 1, 2).setNumberFormat('@').setValues([[namaBaru, wa]]);
   SpreadsheetApp.flush();
   return { status: 'success', nama: namaBaru.replace(/^'/, ''), wa: wa };
+}
+
+function normalWA_(nomor) {
+  return String(nomor || '').replace(/\D/g, '').replace(/^0/, '62').replace(/^8/, '628');
+}
+
+function akunBerWA_() {
+  return readSheetObjects_(getDatabaseSpreadsheet_().getSheetByName(SHEET_NAMES.USERS))
+    .filter(u => String(u.Status_Aktif || 'Aktif').trim().toLowerCase() === 'aktif' && normalWA_(u.No_WA))
+    .map(u => ({ username: String(u.Username || '').trim(), nama: String(u.Nama_Lengkap || u.Username || '').replace(/^'/, ''), wa: normalWA_(u.No_WA) }));
+}
+
+function waSaya_(username) {
+  const akun = cariAkun_(username);
+  return { status: 'success', wa: akun ? normalWA_(akun.No_WA) : '' };
+}
+
+function simpanWaSaya_(username, nomor) {
+  const wa = normalWA_(nomor);
+  if (String(nomor || '').trim() && !/^62\d{8,13}$/.test(wa)) return { status: 'error', message: 'Nomor WhatsApp tidak valid. Contoh: 081234567890' };
+  const sheet = getDatabaseSpreadsheet_().getSheetByName(SHEET_NAMES.USERS);
+  const baris = findUserRow_(sheet, username);
+  if (!baris) return { status: 'error', message: 'Akun tidak ditemukan.' };
+  let kolom = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].indexOf('No_WA') + 1;
+  if (!kolom) { kolom = sheet.getLastColumn() + 1; sheet.getRange(1, kolom).setValue('No_WA'); }
+  sheet.getRange(baris, kolom).setNumberFormat('@').setValue(wa);
+  SpreadsheetApp.flush();
+  return { status: 'success', wa: wa };
+}
+
+// Penerima tembusan yang punya akun (No. WA sama) otomatis menerima surat di aplikasinya
+function gabungAkunTembusan_(data, daftarWA) {
+  const akun = String(data.akunPengguna || '').split(';').filter(Boolean);
+  if (String(data.jenis || '').toLowerCase() === 'keluar' && data.tembusan) {
+    const nomor = String(data.tembusan).split(';').map(t => normalWA_(t.split('|')[1])).filter(Boolean);
+    (daftarWA || akunBerWA_()).forEach(u => { if (nomor.indexOf(u.wa) > -1 && akun.indexOf(u.username) < 0) akun.push(u.username); });
+  }
+  return akun.join(';');
+}
+
+/** Daftar tembusan milik akun yang sedang login (semua peran pegawai, termasuk Pimpinan). */
+function suratTembusanSaya_(sesi) {
+  const saya = cariAkun_(sesi.username);
+  const wa = saya ? normalWA_(saya.No_WA) : '';
+  const nama = sesi.username.toLowerCase();
+  const ss = getDatabaseSpreadsheet_();
+  const url = urlWebApp_();
+  const hasil = [];
+  getAllSuratSheetNames_().forEach(n => readSheetObjects_(ss.getSheetByName(n)).forEach(r => {
+    const tembusan = String(r.Tembusan || '');
+    if (String(r.Jenis || '').trim().toLowerCase() !== 'keluar' || !tembusan) return;
+    const untukSaya = (wa && tembusan.split(';').some(t => normalWA_(t.split('|')[1]) === wa)) ||
+      String(r.Akun_Pengguna || '').toLowerCase().split(';').indexOf(nama) > -1;
+    if (!untukSaya) return;
+    const query = '?surat=' + encodeURIComponent(String(r.No_Agenda).trim()) + '&k=' + kunciTautan_(r);
+    hasil.push({ nomor: String(r.Nomor_Surat || ''), perihal: String(r.Perihal || '').replace(/^'/, ''), dari: String(r.Unit || '').replace(/^'/, ''), query: query, url: url + query });
+  }));
+  return { status: 'success', punyaWA: !!wa, surat: hasil.reverse() };
+}
+
+// ===== Pengiriman otomatis lewat gateway Fonnte (token disimpan di Script Properties: FONNTE_TOKEN) =====
+const ALAMAT_APLIKASI = 'https://esurat-unigha.vercel.app';
+
+/** Jalankan sekali dari editor Apps Script untuk memberi izin akses internet. */
+function izinkanKirimWA() {
+  UrlFetchApp.fetch('https://api.fonnte.com', { muteHttpExceptions: true });
+}
+
+/** Simpan token Fonnte (khusus Administrator). Token tidak pernah dikirim balik ke browser. */
+function aturTokenWA_(token) {
+  const t = String(token || '').trim();
+  if (t.length < 10) return { status: 'error', message: 'Token tidak valid.' };
+  PropertiesService.getScriptProperties().setProperty('FONNTE_TOKEN', t);
+  return { status: 'success' };
+}
+
+function kirimTembusanOtomatis_(noAgenda) {
+  const token = String(PropertiesService.getScriptProperties().getProperty('FONNTE_TOKEN') || '').trim();
+  if (!token) return { status: 'belum' };
+  const t = tautanTembusan_(noAgenda);
+  if (t.status !== 'success') return t;
+  const hasil = t.penerima.map(p => {
+    if (!p.wa) return { nama: p.nama, ok: false, alasan: 'No. WA kosong' };
+    const pesan = ('*Tembusan Surat ' + t.dari).trim() + '*\nYth. ' + p.nama + '\nNomor: ' + t.nomor + '\nPerihal: ' + t.perihal +
+      '\n\nView Surat:\n' + ALAMAT_APLIKASI + '/' + t.query;
+    try {
+      const res = UrlFetchApp.fetch('https://api.fonnte.com/send', {
+        method: 'post', headers: { Authorization: token }, muteHttpExceptions: true,
+        payload: { target: normalWA_(p.wa), message: pesan }
+      });
+      const j = JSON.parse(res.getContentText());
+      return { nama: p.nama, ok: j.status === true, alasan: String(j.reason || j.detail || '') };
+    } catch (err) {
+      return { nama: p.nama, ok: false, alasan: 'Layanan WA tidak dapat dihubungi' };
+    }
+  });
+  return { status: 'success', hasil: hasil };
 }
 
 function cariSuratTembusan_(noAgenda) {
@@ -363,7 +464,7 @@ function api(token, nama, args) {
 
   // Akun Pimpinan: hanya boleh memakai fitur Disposisi (dan profil sendiri)
   if (sesi.pimpinan) {
-    const boleh = ['getInitialData', 'addDisposisi', 'getLampiranData', 'markAllNotifRead', 'saveFotoUser', 'getDataTambahan', 'hadir', 'keluarHadir'];
+    const boleh = ['getInitialData', 'addDisposisi', 'getLampiranData', 'markAllNotifRead', 'saveFotoUser', 'getDataTambahan', 'hadir', 'keluarHadir', 'waSaya', 'simpanWaSaya', 'suratTembusanSaya'];
     if (boleh.indexOf(nama) < 0) throw new Error('Akses ditolak: akun Pimpinan hanya untuk Disposisi.');
     if (nama === 'getInitialData') return getInitialDataPimpinan_(sesi);
     if (nama === 'getDataTambahan') {
@@ -387,6 +488,11 @@ function api(token, nama, args) {
     daftarKontakTembusan: () => daftarKontakTembusan_(),
     simpanKontakTembusan: () => simpanKontakTembusan_(a[0], a[1]),
     tautanTembusan: () => tautanTembusan_(a[0]),
+    kirimTembusanOtomatis: () => kirimTembusanOtomatis_(a[0]),
+    aturTokenWA: () => { hanyaAdmin(); return aturTokenWA_(a[0]); },
+    waSaya: () => waSaya_(sesi.username),
+    simpanWaSaya: () => simpanWaSaya_(sesi.username, a[0]),
+    suratTembusanSaya: () => suratTembusanSaya_(sesi),
     updateSurat: () => updateSurat_(a[0]),
     deleteSurat: () => deleteSurat_(a[0], a[1], a[2]),
     addDisposisi: () => addDisposisi_(a[0]),
@@ -557,14 +663,18 @@ function getInitialDataPimpinan_(sesi) {
   if (!data || data.status !== 'success') return JSON.parse(JSON.stringify(data));
   const disposisiAsc = data.disposisi.slice().reverse(); // sheet: lama -> baru
   const surat = data.surat.filter(s => s.jenis === 'Masuk' && suratRelevanPimpinan_(sesi, s, disposisiAsc));
+  const saya = sesi.username.toLowerCase();
+  const kiriman = data.surat.filter(s => s.jenis === 'Keluar' &&
+    String(s.akunPengguna || '').toLowerCase().split(';').indexOf(saya) > -1);
+  const semua = surat.concat(kiriman);
   const ids = {};
-  surat.forEach(s => { ids[s.id] = true; });
+  semua.forEach(s => { ids[s.id] = true; });
   const kosong = { summary: { totalDanaMasuk: 0, totalDanaKeluar: 0, saldoKasBersih: 0 }, danaMasuk: [], danaKeluar: [], rekapDana: [], kuitansi: [] };
   return JSON.parse(JSON.stringify({
     status: 'success',
     spreadsheetId: data.spreadsheetId,
-    data: surat,
-    surat: surat,
+    data: semua,
+    surat: semua,
     bySheet: { suratMasuk: surat },
     statistik: [],
     disposisi: data.disposisi.filter(d => ids[d.idSurat] || ids[d.noAgenda]),
@@ -1231,6 +1341,14 @@ function getBootstrapData_() {
       sKepList
     );
 
+    // Tembusan masuk ke akun ber-No. WA sama, termasuk surat lama atau nomor yang baru diisi
+    const daftarWA = akunBerWA_();
+    allSurat.forEach(s => {
+      if (s.jenis === 'Keluar' && s.tembusan) {
+        s.akunPengguna = gabungAkunTembusan_({ jenis: s.jenis, tembusan: s.tembusan, akunPengguna: s.akunPengguna }, daftarWA);
+      }
+    });
+
     const disposisiList = readSheetObjects_(ss.getSheetByName(SHEET_NAMES.DISPOSISI))
       .map(mapDisposisiRow_)
       .reverse();
@@ -1299,6 +1417,7 @@ function createSurat_(data) {
   const sheet = ss.getSheetByName(targetSheetName);
 
   // Akun Pengguna (opsional): Surat Masuk = akun pengirim, Surat Keluar = akun tujuan
+  data.akunPengguna = gabungAkunTembusan_(data);
   const akunPengguna = akunPenggunaValid_(data.akunPengguna);
   if (akunPengguna === null) {
     return { status: 'error', message: 'Akun Pengguna "' + String(data.akunPengguna) + '" tidak ditemukan atau bukan akun pengguna terdaftar.' };
@@ -1707,6 +1826,10 @@ function saveUser_(user) {
   const sheet = ss.getSheetByName(SHEET_NAMES.USERS);
   const lastRow = sheet.getLastRow();
   const targetUsername = String(user.username).trim();
+  const waBaru = String(user.wa || '').trim(); // kosong = nomor lama tidak diubah
+  if (waBaru && !/^62\d{8,13}$/.test(normalWA_(waBaru))) {
+    return { status: 'error', message: 'Nomor WhatsApp tidak valid. Contoh: 081234567890' };
+  }
 
   if (lastRow > 1) {
     const rows = sheet.getRange(2, 1, lastRow - 1, 6).getValues();
@@ -1721,6 +1844,7 @@ function saveUser_(user) {
           String(user.role || rows[i][4]),
           String(user.status || rows[i][5])
         ]]);
+        if (waBaru) simpanWaSaya_(targetUsername, waBaru);
         return { status: 'success', message: 'Data akun berhasil diperbarui.' };
       }
     }
@@ -1739,6 +1863,7 @@ function saveUser_(user) {
     String(user.role || 'Operator'),
     String(user.status || 'Aktif')
   ]);
+  if (waBaru) simpanWaSaya_(targetUsername, waBaru);
 
   return { status: 'success', message: 'Akun baru berhasil ditambahkan ke sheet Users.' };
 }
