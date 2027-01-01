@@ -295,7 +295,7 @@
   </style>
 <style>
   #modal-pasang { position:fixed; z-index:60; top:calc(12px + env(safe-area-inset-top, 0px)); right:12px; width:min(300px, calc(100vw - 24px)); padding:16px; border-radius:20px; color:#2b0a3d; background:linear-gradient(135deg,#ffe135,#ff9f1c 55%,#ff5d8f); box-shadow:0 18px 40px -12px rgba(255,93,143,.6); }
-  #modal-pasang[hidden] { display:none; }
+  #modal-pasang[hidden], #modal-pasang button[hidden] { display:none; }
   #judul-pasang { font-weight:800; font-size:15px; }
   #teks-pasang { font-size:12.5px; margin-top:4px; line-height:1.5; }
   .aksi-pasang { display:flex; gap:8px; margin-top:12px; }
@@ -9934,7 +9934,29 @@ google.script.run.withSuccessHandler(function (r) {
 
   let diabaikan = false; // hanya berlaku sampai halaman dibuka ulang
 
+  const abaikan = document.getElementById('btn-abaikan');
+  const teksAwal = teks.textContent;
+  let proses = false, tunggu; // proses = pemasangan sedang berjalan
+
+  // Kembalikan jendela ke keadaan awal (dipakai bila pemasangan dibatalkan)
+  function awal() {
+    proses = false;
+    teks.textContent = teksAwal;
+    tombol.hidden = false; tombol.disabled = false; tombol.textContent = 'Install';
+    abaikan.hidden = false; abaikan.textContent = 'Abaikan';
+  }
+
+  function selesai() {
+    clearTimeout(tunggu);
+    tulis(localStorage, 'unigha_terpasang');
+    proses = true;
+    tombol.hidden = true; abaikan.hidden = true;
+    teks.textContent = 'Aplikasi berhasil dipasang. Buka dari ikon E-Surat di layar HP atau desktop.';
+    setTimeout(() => { modal.hidden = true; }, 5000);
+  }
+
   function tampilkan() {
+    if (proses) return;
     const sudahTerpasang = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true || baca(localStorage, 'unigha_terpasang');
     // Tampil setiap kali link dibuka/di-refresh selama belum dipasang.
     // Di link Apps Script aplikasi tidak bisa dipasang, jadi tidak ditampilkan.
@@ -9945,22 +9967,35 @@ google.script.run.withSuccessHandler(function (r) {
     const ajakan = window.ajakanPasang;
     if (ajakan) {
       window.ajakanPasang = null;
-      ajakan.prompt();               // jendela konfirmasi bawaan browser
-      await ajakan.userChoice;
-      modal.hidden = true;
+      proses = true;
+      abaikan.hidden = true;         // selama memasang, Abaikan disembunyikan
+      tombol.disabled = true; tombol.textContent = 'Memasang...';
+      try {
+        ajakan.prompt();             // jendela konfirmasi bawaan browser (Android & desktop)
+        const pilihan = await ajakan.userChoice;
+        if (pilihan.outcome !== 'accepted') return awal();
+      } catch (e) { return awal(); }
+      if (tombol.hidden) return;     // sudah selesai terpasang
+      teks.textContent = 'Sedang memasang aplikasi, mohon tunggu...';
+      // Bila browser tidak mengirim tanda selesai, jendela tetap bisa ditutup
+      tunggu = setTimeout(() => {
+        teks.textContent = 'Pemasangan dilanjutkan oleh perangkat. Cek ikon E-Surat di layar utama atau daftar aplikasi.';
+        tombol.hidden = true; abaikan.hidden = false; abaikan.textContent = 'Tutup';
+      }, 30000);
     } else {
       // iPhone/iPad dan sebagian browser tidak mengizinkan instal otomatis
       teks.textContent = ios
         ? 'Ketuk tombol Bagikan di browser, lalu pilih "Tambah ke Layar Utama".'
         : 'Buka menu \u22ee browser, lalu pilih "Install aplikasi" atau "Tambahkan ke layar utama". Jika link dibuka dari WhatsApp, buka dulu di Chrome.';
       tombol.hidden = true;
+      abaikan.textContent = 'Tutup';
     }
   };
   document.getElementById('btn-abaikan').onclick = () => {
     diabaikan = true;
     modal.hidden = true;
   };
-  window.addEventListener('appinstalled', () => { tulis(localStorage, 'unigha_terpasang'); modal.hidden = true; });
+  window.addEventListener('appinstalled', selesai);
   document.addEventListener('siap-pasang', tampilkan);
   tampilkan();
 })();
