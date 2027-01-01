@@ -30,7 +30,7 @@
     })();
   </script>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>E-Surat UNIGHA - Sistem Informasi Persuratan Universitas Jabal Ghafur</title>
 
   <script src="https://cdn.tailwindcss.com"></script>
@@ -41,6 +41,29 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
     <link rel="manifest" href="/manifest.json">
+<script>
+  // Link /user: langsung tampilkan login User sejak halaman dibuka/di-refresh (tanpa kedip login pegawai)
+  if (/^\/user\/?$/.test(location.pathname)) {
+    // Aplikasi yang dipasang dari link ini terbuka di /user, layar penuh tanpa bilah alamat
+    document.querySelector('link[rel="manifest"]').href = '/manifest-user.json';
+    try {
+      if (!sessionStorage.getItem('unigha_session_user') && !localStorage.getItem('unigha_session_user'))
+        document.documentElement.classList.add('rute-user');
+    } catch (e) { document.documentElement.classList.add('rute-user'); }
+  }
+</script>
+<style>
+  html.rute-user #login-view { display: none !important; }
+  html.rute-user #public-sender-portal { display: flex !important; }
+  /* Halaman login User memenuhi layar */
+  #public-sender-portal:has(#pub-gate:not(.hidden)) > header { display: none; }
+  #pub-gate { min-height: 100vh; min-height: 100dvh; }
+  @media (max-width: 767px) {
+    #pub-gate { padding: calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom)); }
+    #pub-gate > div > div.rounded-3xl { border: 0; box-shadow: none; background: none; padding-left: 0; padding-right: 0; }
+    #pub-gate input, #pub-gate button[type="submit"] { min-height: 48px; font-size: 16px; }
+  }
+</style>
 <meta name="theme-color" content="#1d4ed8">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2908,6 +2931,10 @@
       // Portal Pengiriman Surat hanya untuk link Pengirim Bebas (?mode=pengirim).
       // Link utama: Beranda bila sudah login, selain itu halaman Login
       const bukaHalamanAwal = (params) => {
+        document.documentElement.classList.remove('rute-user');
+        // Ajakan Install berada di dalam login pegawai; pindahkan agar tampil juga di /user
+        const pasang = document.getElementById('modal-pasang');
+        if (pasang && params && params.mode === 'pengirim') document.body.appendChild(pasang);
         // Akun internal (Admin/Operator/Pimpinan) tidak boleh masuk ke Portal Pengirim Bebas
         if (params && params.mode === 'pengirim' && !getSavedSessionUser()) {
           switchAppMode('public');
@@ -9905,10 +9932,13 @@ google.script.run.withSuccessHandler(function (r) {
   const baca = (g, k) => { try { return g.getItem(k); } catch (e) { return null; } };
   const tulis = (g, k) => { try { g.setItem(k, '1'); } catch (e) {} };
 
+  let diabaikan = false; // hanya berlaku sampai halaman dibuka ulang
+
   function tampilkan() {
     const sudahTerpasang = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true || baca(localStorage, 'unigha_terpasang');
-    const diabaikan = baca(sessionStorage, 'unigha_abaikan_pasang');
-    modal.hidden = !!(sudahTerpasang || diabaikan || !(window.ajakanPasang || ios));
+    // Tampil setiap kali link dibuka/di-refresh selama belum dipasang.
+    // Di link Apps Script aplikasi tidak bisa dipasang, jadi tidak ditampilkan.
+    modal.hidden = !!(sudahTerpasang || diabaikan || /googleusercontent\.com$/.test(location.hostname));
   }
 
   tombol.onclick = async () => {
@@ -9919,13 +9949,15 @@ google.script.run.withSuccessHandler(function (r) {
       await ajakan.userChoice;
       modal.hidden = true;
     } else {
-      // iPhone/iPad tidak mengizinkan instal otomatis
-      teks.textContent = 'Ketuk tombol Bagikan di browser, lalu pilih "Tambah ke Layar Utama".';
+      // iPhone/iPad dan sebagian browser tidak mengizinkan instal otomatis
+      teks.textContent = ios
+        ? 'Ketuk tombol Bagikan di browser, lalu pilih "Tambah ke Layar Utama".'
+        : 'Buka menu \u22ee browser, lalu pilih "Install aplikasi" atau "Tambahkan ke layar utama". Jika link dibuka dari WhatsApp, buka dulu di Chrome.';
       tombol.hidden = true;
     }
   };
   document.getElementById('btn-abaikan').onclick = () => {
-    tulis(sessionStorage, 'unigha_abaikan_pasang');
+    diabaikan = true;
     modal.hidden = true;
   };
   window.addEventListener('appinstalled', () => { tulis(localStorage, 'unigha_terpasang'); modal.hidden = true; });
