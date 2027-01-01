@@ -2686,7 +2686,7 @@
 </div>
 <div><label class="ep-label" for="edit-prof-name">Nama lengkap &amp; gelar</label><textarea id="edit-prof-name" class="ep-input" rows="2" maxlength="100" required onkeydown="if(event.key==='Enter')event.preventDefault()"></textarea></div>
 <div><label class="ep-label" for="edit-prof-unit">Jabatan / unit kerja</label><textarea id="edit-prof-unit" class="ep-input" rows="2" maxlength="120" required onkeydown="if(event.key==='Enter')event.preventDefault()"></textarea></div>
-<div><label class="ep-label" for="edit-prof-wa">No. WhatsApp</label><input id="edit-prof-wa" type="tel" class="ep-input" maxlength="20" placeholder="08..."></div>
+<div><label class="ep-label" for="edit-prof-wa">No. WhatsApp</label><input id="edit-prof-wa" type="tel" class="ep-input" maxlength="20" placeholder="08..."><p id="edit-prof-wa-info" role="status" style="font-size:12px;color:#b45309;margin-top:4px;overflow-wrap:anywhere"></p></div>
 </div>
         <div class="ep-aksi">
           <button type="button" class="ep-batal" onclick="closeModal('modal-edit-profile')">Batal</button>
@@ -3502,10 +3502,21 @@
       document.getElementById('edit-prof-unit').value = currentUser.unit || '';
       const isianWA = document.getElementById('edit-prof-wa');
       isianWA.value = ''; delete isianWA.dataset.lama; isianWA.disabled = true;
+      isianWA.placeholder = '08...';
+      const infoWA = document.getElementById('edit-prof-wa-info');
+      infoWA.textContent = '';
       if (hasRealAppsScriptRunner()) callAppsScript('waSaya').then(r => {
         isianWA.value = isianWA.dataset.lama = String((r && r.wa) || '').replace(/^62/, '0');
         isianWA.disabled = false;
-      }).catch(() => { isianWA.placeholder = 'Gagal memuat nomor'; });
+      }).catch(err => {
+        // Kolom tetap bisa diisi; alasan gagal ditampilkan agar bisa ditindaklanjuti
+        const alasan = String((err && err.message) || err || 'koneksi bermasalah');
+        isianWA.dataset.lama = '';
+        isianWA.disabled = false;
+        infoWA.textContent = alasan.includes('Perintah tidak dikenali')
+          ? 'Server belum diperbarui: pasang code.gs terbaru, lalu deploy versi baru.'
+          : 'Nomor tersimpan belum bisa dimuat: ' + alasan;
+      });
       document.getElementById('modal-edit-profile').classList.remove('hidden');
       refreshIcons();
     }
@@ -3527,7 +3538,8 @@
           currentUser.token = token;
           const isianWA = document.getElementById('edit-prof-wa');
           if (!isianWA.disabled && isianWA.value.trim() !== isianWA.dataset.lama) {
-            const w = await callAppsScript('simpanWaSaya', isianWA.value.trim());
+            const w = await callAppsScript('simpanWaSaya', isianWA.value.trim())
+              .catch(err => ({ message: 'Nama dan jabatan tersimpan, tetapi No. WA gagal: ' + ((err && err.message) || 'koneksi bermasalah') }));
             if (!w || w.status !== 'success') pesan = (w && w.message) || 'No. WhatsApp belum tersimpan.';
           }
         } catch (err) { showToast('Profil belum tersimpan: ' + ((err && err.message) || 'koneksi bermasalah')); return; }
@@ -9809,7 +9821,8 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
     if (!isAdministrator()) return;
     const d = document.createElement('div');
     d.style.cssText = 'margin-top:14px;font-size:12px';
-    d.innerHTML = '<b>Kirim otomatis (token Fonnte)</b><input type="password" autocomplete="off" placeholder="Tempel token di sini" style="display:block;width:100%;margin:6px 0;padding:9px;border:1px solid #bfdbfe;border-radius:8px"><button type="button" class="x-btn">Simpan &amp; kirim</button>';
+    // Bukan type="password": browser mengisinya otomatis dengan kata sandi akun
+    d.innerHTML = '<b>Kirim otomatis (token Fonnte)</b><input type="text" name="token-gateway-wa" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" placeholder="Tempel token perangkat dari fonnte.com" style="display:block;width:100%;margin:6px 0;padding:9px;border:1px solid #bfdbfe;border-radius:8px;-webkit-text-security:disc"><button type="button" class="x-btn">Simpan &amp; kirim</button>';
     d.querySelector('button').onclick = async () => {
       try {
         const r = await callAppsScript('aturTokenWA', d.querySelector('input').value);
