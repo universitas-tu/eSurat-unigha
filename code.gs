@@ -159,7 +159,7 @@ function doPost(e) {
     // Hanya fungsi berikut yang boleh dipanggil dari luar
     const boleh = { api, authenticateUser, kirimSuratPublik, cekStatusPublik, getInfoPublik,
       getWebAppUrl, daftarPengirim, masukPengirim, suratSayaPengirim, ambilLampiranSaya,
-      hadirPengirim, mintaKodeSandi, gantiSandi, ketSurat, ambilTemplateSurat, profilPengirim, infoPush, daftarPerangkat };
+      hadirPengirim, mintaKodeSandi, gantiSandi, ketSurat, ambilTemplateSurat, lihatSuratBebas, profilPengirim, infoPush, daftarPerangkat };
     if (!Object.prototype.hasOwnProperty.call(boleh, req.rpc)) throw new Error('Perintah tidak dikenali.');
     const hasil = boleh[req.rpc].apply(null, req.args || []);
     out = { ok: true, hasil: hasil === undefined ? null : hasil };
@@ -170,20 +170,36 @@ function doPost(e) {
 }
 
 // ===== Tembusan via WhatsApp: nomor akun & tautan surat tanpa login =====
-function simpanNoWA_(username, nomor) {
-  let wa = String(nomor || '').replace(/\D/g, '').replace(/^0/, '62');
-  if (wa && !/^62\d{8,13}$/.test(wa)) return { status: 'error', message: 'Nomor WhatsApp tidak valid. Contoh: 081234567890' };
-  const sheet = getDatabaseSpreadsheet_().getSheetByName(SHEET_NAMES.USERS);
-  const baris = findUserRow_(sheet, username);
-  if (!baris) return { status: 'error', message: 'Akun tidak ditemukan.' };
-  let kolom = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].indexOf('No_WA') + 1;
-  if (!kolom) {
-    kolom = sheet.getLastColumn() + 1;
-    sheet.getRange(1, kolom).setValue('No_WA'); // kolom baru dibuat otomatis
+function sheetKontak_() {
+  const ss = getDatabaseSpreadsheet_();
+  let sheet = ss.getSheetByName('Kontak Tembusan');
+  if (!sheet) {
+    sheet = ss.insertSheet('Kontak Tembusan');
+    sheet.appendRow(['Nama', 'No_WA']);
   }
-  sheet.getRange(baris, kolom).setNumberFormat('@').setValue(wa);
+  return sheet;
+}
+
+function daftarKontakTembusan_() {
+  return readSheetObjects_(sheetKontak_())
+    .map(r => ({ nama: String(r.Nama || '').replace(/^'/, ''), wa: String(r.No_WA || '').replace(/\D/g, '') }))
+    .filter(k => k.nama && k.wa)
+    .sort((x, y) => x.nama.localeCompare(y.nama));
+}
+
+// Nomor yang sama = kontak yang sama: namanya diperbarui, tidak digandakan
+function simpanKontakTembusan_(nama, nomor) {
+  const namaBaru = amankanTeks_(String(nama || '').replace(/[;|]/g, ' '), 100);
+  const wa = String(nomor || '').replace(/\D/g, '').replace(/^0/, '62');
+  if (!namaBaru) return { status: 'error', message: 'Nama wajib diisi.' };
+  if (!/^62\d{8,13}$/.test(wa)) return { status: 'error', message: 'Nomor WhatsApp tidak valid. Contoh: 081234567890' };
+  const sheet = sheetKontak_();
+  const data = sheet.getDataRange().getValues();
+  let baris = data.findIndex((r, i) => i > 0 && String(r[1]).replace(/\D/g, '') === wa) + 1;
+  if (!baris) baris = data.length + 1;
+  sheet.getRange(baris, 1, 1, 2).setNumberFormat('@').setValues([[namaBaru, wa]]);
   SpreadsheetApp.flush();
-  return { status: 'success', wa: wa };
+  return { status: 'success', nama: namaBaru.replace(/^'/, ''), wa: wa };
 }
 
 function cariSuratTembusan_(noAgenda) {
@@ -209,13 +225,29 @@ function kunciTautan_(r) {
 function tautanTembusan_(noAgenda) {
   const r = cariSuratTembusan_(noAgenda);
   if (!r) return { status: 'error', message: 'Surat dengan tembusan tidak ditemukan.' };
-  const akun = daftarAkunPengguna_();
-  const penerima = String(r.Tembusan).split(';').filter(Boolean).map(u =>
-    akun.find(x => x.username.toLowerCase() === u.trim().toLowerCase()) || { username: u.trim(), nama: u.trim(), wa: '' });
+  const penerima = String(r.Tembusan).split(';').filter(Boolean).map(t => {
+    const [nama, wa] = t.split('|');
+    return { nama: nama.replace(/^'/, '').trim(), wa: String(wa || '').replace(/\D/g, '') };
+  });
+  const query = '?surat=' + encodeURIComponent(String(r.No_Agenda).trim()) + '&k=' + kunciTautan_(r);
   return {
-    status: 'success', penerima: penerima,
+    status: 'success', penerima: penerima, query: query,
     nomor: String(r.Nomor_Surat || ''), perihal: String(r.Perihal || ''),
-    url: ScriptApp.getService().getUrl() + '?surat=' + encodeURIComponent(String(r.No_Agenda).trim()) + '&k=' + kunciTautan_(r)
+    url: ScriptApp.getService().getUrl() + query
+  };
+}
+
+/** Publik (tanpa login): hanya membaca satu surat, dan hanya dengan kunci tautan yang benar. */
+function lihatSuratBebas(noAgenda, kunci) {
+  const r = cariSuratTembusan_(noAgenda);
+  if (!r || kunci !== kunciTautan_(r)) return { status: 'error', message: 'Tautan tidak berlaku atau surat sudah dihapus.' };
+  const teks = v => v instanceof Date ? Utilities.formatDate(v, TIMEZONE, 'dd-MM-yyyy') : String(v || '').replace(/^'/, '');
+  return {
+    status: 'success',
+    baris: [['Nomor', r.Nomor_Surat], ['Tanggal', r.Tanggal], ['Dari', r.Unit], ['Kepada', r.Tujuan_Unit], ['Perihal', r.Perihal]]
+      .map(x => [x[0], teks(x[1])]),
+    isi: teks(r.Isi_Ringkas),
+    berkas: (String(r.Link_Lampiran || '').match(/https:\/\/[^\s|;"<>]+/g) || []).map(u => ({ url: u, id: extractDriveFileId_(u) || '' }))
   };
 }
 
@@ -352,7 +384,8 @@ function api(token, nama, args) {
     getInitialData: () => getInitialData_(),
     createSurat: () => createSurat_(a[0]),
     getDaftarAkunPengguna: () => daftarAkunPengguna_(),
-    simpanNoWA: () => simpanNoWA_(a[0], a[1]),
+    daftarKontakTembusan: () => daftarKontakTembusan_(),
+    simpanKontakTembusan: () => simpanKontakTembusan_(a[0], a[1]),
     tautanTembusan: () => tautanTembusan_(a[0]),
     updateSurat: () => updateSurat_(a[0]),
     deleteSurat: () => deleteSurat_(a[0], a[1], a[2]),
@@ -793,8 +826,7 @@ function daftarAkunPengguna_() {
     .map(u => ({
       username: String(u.Username || '').trim(),
       nama: String(u.Nama_Lengkap || u.Username || '').replace(/^'/, ''),
-      unit: String(u.Jabatan_Unit || '').replace(/^'/, ''),
-      wa: String(u.No_WA || '').replace(/^'/, '')
+      unit: String(u.Jabatan_Unit || '').replace(/^'/, '')
     }))
     .filter(u => u.username)
     .sort((x, y) => x.nama.localeCompare(y.nama));
