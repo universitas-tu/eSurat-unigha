@@ -9963,33 +9963,56 @@ google.script.run.withSuccessHandler(function (r) {
     modal.hidden = !!(sudahTerpasang || diabaikan || /googleusercontent\.com$/.test(location.hostname));
   }
 
+  const android = /android/i.test(navigator.userAgent);
+  const dariTombol = new URLSearchParams(location.search).has('pasang'); // sudah dialihkan ke Chrome
+
+  // Ajakan install bisa datang sedikit terlambat; tunggu sebentar (masih dalam batas klik pengguna)
+  const tungguAjakan = () => new Promise(ok => {
+    if (window.ajakanPasang) return ok(window.ajakanPasang);
+    const beres = () => { clearTimeout(t); document.removeEventListener('siap-pasang', beres); ok(window.ajakanPasang); };
+    const t = setTimeout(beres, 2500);
+    document.addEventListener('siap-pasang', beres);
+  });
+
+  // Browser di dalam aplikasi (WhatsApp dll.) tidak bisa memasang: buka halaman ini di Chrome
+  function bukaDiChrome() {
+    const url = new URL(location.href);
+    url.searchParams.set('pasang', '1');
+    location.href = 'intent://' + url.host + url.pathname + url.search +
+      '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(url.href) + ';end';
+  }
+
+  function pesanTutup(isi) {
+    proses = true;
+    teks.textContent = isi;
+    tombol.hidden = true; abaikan.hidden = false; abaikan.textContent = 'Tutup';
+  }
+
   tombol.onclick = async () => {
-    const ajakan = window.ajakanPasang;
-    if (ajakan) {
-      window.ajakanPasang = null;
-      proses = true;
-      abaikan.hidden = true;         // selama memasang, Abaikan disembunyikan
-      tombol.disabled = true; tombol.textContent = 'Memasang...';
-      try {
-        ajakan.prompt();             // jendela konfirmasi bawaan browser (Android & desktop)
-        const pilihan = await ajakan.userChoice;
-        if (pilihan.outcome !== 'accepted') return awal();
-      } catch (e) { return awal(); }
-      if (tombol.hidden) return;     // sudah selesai terpasang
-      teks.textContent = 'Sedang memasang aplikasi, mohon tunggu...';
-      // Bila browser tidak mengirim tanda selesai, jendela tetap bisa ditutup
-      tunggu = setTimeout(() => {
-        teks.textContent = 'Pemasangan dilanjutkan oleh perangkat. Cek ikon E-Surat di layar utama atau daftar aplikasi.';
-        tombol.hidden = true; abaikan.hidden = false; abaikan.textContent = 'Tutup';
-      }, 30000);
-    } else {
-      // iPhone/iPad dan sebagian browser tidak mengizinkan instal otomatis
-      teks.textContent = ios
-        ? 'Ketuk tombol Bagikan di browser, lalu pilih "Tambah ke Layar Utama".'
-        : 'Buka menu \u22ee browser, lalu pilih "Install aplikasi" atau "Tambahkan ke layar utama". Jika link dibuka dari WhatsApp, buka dulu di Chrome.';
-      tombol.hidden = true;
-      abaikan.textContent = 'Tutup';
+    proses = true;
+    abaikan.hidden = true;           // selama memasang, Abaikan disembunyikan
+    tombol.disabled = true; tombol.textContent = 'Memasang...';
+    // Tanpa ajakan di Android, langsung pindah ke Chrome agar izin klik belum kedaluwarsa
+    if (!window.ajakanPasang && android && !dariTombol) {
+      bukaDiChrome();
+      setTimeout(awal, 3000);
+      return;
     }
+    // iPhone/iPad tidak mengizinkan halaman web memulai pemasangan sendiri
+    if (ios) return pesanTutup('Ketuk tombol Bagikan, lalu pilih "Tambah ke Layar Utama".');
+    const ajakan = await tungguAjakan();
+    if (!ajakan) return pesanTutup(android
+      ? 'Pemasangan belum tersedia. Jika aplikasi sudah terpasang, buka dari ikon E-Surat.'
+      : 'Pemasangan belum tersedia. Gunakan Chrome atau Edge, atau buka dari ikon E-Surat jika sudah terpasang.');
+    window.ajakanPasang = null;
+    try {
+      ajakan.prompt();               // jendela konfirmasi bawaan browser (Android & desktop)
+      const pilihan = await ajakan.userChoice;
+      if (pilihan.outcome !== 'accepted') return awal();
+    } catch (e) { return awal(); }
+    if (tombol.hidden) return;       // sudah selesai terpasang
+    teks.textContent = 'Sedang memasang aplikasi, mohon tunggu...';
+    tunggu = setTimeout(() => pesanTutup('Pemasangan dilanjutkan oleh perangkat. Cek ikon E-Surat di layar utama atau daftar aplikasi.'), 30000);
   };
   document.getElementById('btn-abaikan').onclick = () => {
     diabaikan = true;
