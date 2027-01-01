@@ -9833,31 +9833,57 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
     };
     m.querySelector('.x-tutup').before(d);
   }
-  // otomatis = dipanggil setelah surat disimpan; dari tombol daftar ditanya dulu agar tidak terkirim dua kali
+  // Satu jendela: tombol WhatsApp per penerima, salin tautan, dan pratinjau halaman bebas
+  async function jendelaTembusan(id) {
+    const r = await callAppsScript('tautanTembusan', id);
+    if (r.status !== 'success') return showToast(r.message);
+    const pesan = nama => '*Tembusan Surat ' + (r.dari || '') + '*\nUniversitas Jabal Ghafur\n\nYth. ' + nama +
+      '\nNomor: ' + r.nomor + '\nPerihal: ' + r.perihal + '\n\nKlik untuk melihat dan mengunduh surat (tanpa akun):\n' + r.url;
+    const gaya = 'display:block;width:100%;box-sizing:border-box;text-align:center;margin-top:8px;padding:11px;border-radius:12px;font-weight:700;font-size:13px;border:0;cursor:pointer;';
+    const m = modal('<strong>Kirim Tembusan via WhatsApp</strong>' + r.penerima.map(p => {
+      const wa = String(p.wa || '').replace(/\D/g, '').replace(/^0/, '62').replace(/^8/, '628');
+      return '<div style="margin-top:12px;font-size:13px;overflow-wrap:anywhere"><b>' + escapeHtml(p.nama) + '</b> &middot; ' +
+        (wa ? escapeHtml(wa.replace(/^62/, '0')) : 'pilih kontak di WhatsApp') +
+        '<a data-wa style="' + gaya + 'background:#15803d;color:#fff;text-decoration:none" target="_blank" rel="noopener" href="' +
+        escapeHtml('https://wa.me/' + wa + '?text=' + encodeURIComponent(pesan(p.nama))) + '">Kirim WA</a></div>';
+    }).join('') +
+      '<a style="' + gaya + 'background:#eff6ff;color:#1d4ed8;text-decoration:none" target="_blank" rel="noopener" href="' + escapeHtml(r.url) + '">Lihat tampilan penerima</a>' +
+      '<button type="button" data-salin style="' + gaya + 'background:#eff6ff;color:#1d4ed8">Salin tautan surat</button>' +
+      '<button type="button" data-auto style="' + gaya + 'background:#1e3a8a;color:#fff">Kirim otomatis ke semua</button>');
+    m.querySelector('.x-box').style.cssText += ';max-height:90vh;overflow:auto';
+    m.querySelectorAll('[data-wa]').forEach(a => a.addEventListener('click', () => { a.textContent = '\u2713 WhatsApp dibuka (ketuk untuk ulang)'; }));
+    m.querySelector('[data-salin]').onclick = () => navigator.clipboard.writeText(r.url)
+      .then(() => showToast('Tautan disalin.'), () => showToast('Tautan gagal disalin.'));
+    m.querySelector('[data-auto]').onclick = async ev => {
+      const tombol = ev.currentTarget;
+      tombol.disabled = true;
+      try {
+        const k = await callAppsScript('kirimTembusanOtomatis', id);
+        if (k.status === 'success') { m.remove(); hasilOtomatis(id, k); return; }
+        if (k.status !== 'belum') showToast(k.message || 'Tembusan belum terkirim.');
+        else if (isAdministrator()) { formToken(m, id); return; }
+        else showToast('Kirim otomatis belum aktif. Hubungi Administrator atau pakai tombol Kirim WA.');
+      } catch (e) { gagal(e); }
+      tombol.disabled = false;
+    };
+  }
+  function hasilOtomatis(id, k) {
+    const m = modal('<strong>Hasil Pengiriman WhatsApp</strong>' + k.hasil.map(x =>
+      '<div style="margin-top:8px;font-size:13px">' + (x.ok ? '\u2705 ' : '\u274c ') + escapeHtml(x.nama) + (x.ok ? ' &mdash; diproses untuk dikirim' : ' &mdash; gagal' + (x.alasan ? ': ' + escapeHtml(x.alasan) : '')) + '</div>').join('') +
+      (k.hasil.some(x => !x.ok) ? '<button type="button" class="x-btn" data-manual style="display:block;margin-top:10px">Kirim manual</button>' : ''));
+    const manual = m.querySelector('[data-manual]');
+    if (manual) manual.onclick = () => { m.remove(); jendelaTembusan(id).catch(gagal); };
+    if (k.hasil.some(x => !x.ok && /token/i.test(x.alasan))) formToken(m, id);
+  }
+  // otomatis = dipanggil setelah surat disimpan; bila gateway belum aktif, tampilkan tombol WhatsApp
   window.kirimTembusanWA = async (id, otomatis) => {
     try {
-      const adaGateway = otomatis || confirm('Kirim tembusan surat ini via WhatsApp sekarang?');
-      if (!adaGateway) return;
-      if (otomatis) showToast('Mengirim tembusan via WhatsApp...');
-      const k = await callAppsScript('kirimTembusanOtomatis', id);
-      if (k.status === 'success') {
-        const hasilKirim = modal('<strong>Hasil Pengiriman WhatsApp</strong>' + k.hasil.map(x =>
-          '<div style="margin-top:8px;font-size:13px">' + (x.ok ? '\u2705 ' : '\u274c ') + escapeHtml(x.nama) + (x.ok ? ' &mdash; diproses untuk dikirim' : ' &mdash; gagal' + (x.alasan ? ': ' + escapeHtml(x.alasan) : '')) + '</div>').join(''));
-        if (k.hasil.some(x => !x.ok && /token/i.test(x.alasan))) formToken(hasilKirim, id);
-        return;
+      if (otomatis) {
+        const k = await callAppsScript('kirimTembusanOtomatis', id);
+        if (k.status === 'success') return hasilOtomatis(id, k);
+        if (k.status !== 'belum') showToast(k.message || 'Tembusan belum terkirim.');
       }
-      if (k.status !== 'belum') return showToast(k.message || 'Tembusan belum terkirim.');
-      const r = await callAppsScript('tautanTembusan', id);
-      if (r.status !== 'success') return showToast(r.message);
-      // Di Vercel tautan membuka aplikasi; dari Apps Script memakai halaman server
-      const url = /googleusercontent\.com$/.test(location.hostname) ? r.url : location.origin + '/' + r.query;
-      // Judul mengikuti jabatan penandatangan, mis. "Tembusan Surat Rektor"
-      const pesan = nama => encodeURIComponent(('*Tembusan Surat ' + (r.dari || '')).trim() + '*\nYth. ' + nama + '\nNomor: ' + r.nomor + '\nPerihal: ' + r.perihal + '\n\nView Surat:\n' + url);
-      const manual = modal('<strong>Kirim Tembusan via WhatsApp</strong><p style="font-size:12px;color:#b45309;margin-top:6px">Kirim otomatis belum aktif' + (isAdministrator() ? '.' : ', hubungi Administrator.') + '</p>' + r.penerima.map(p =>
-        '<div style="margin-top:10px;font-size:13px"><b>' + escapeHtml(p.nama) + '</b><br>' +
-        (p.wa ? escapeHtml(String(p.wa).replace(/^62/, '0')) : 'No. WA belum diisi (pilih kontak di WhatsApp)') +
-        '<br><a class="x-link" target="_blank" rel="noopener" href="https://wa.me/' + String(p.wa || '').replace(/\D/g, '') + '?text=' + pesan(p.nama) + '">Kirim WA</a></div>').join(''));
-      formToken(manual, id);
+      await jendelaTembusan(id);
     } catch (e) { gagal(e); }
   };
   // Tautan tembusan (?surat=..&k=..): hanya lihat, baca, dan unduh surat tanpa login
