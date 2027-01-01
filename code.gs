@@ -303,7 +303,7 @@ function kirimTembusanOtomatis_(noAgenda) {
   const hasil = t.penerima.map(p => {
     if (!p.wa) return { nama: p.nama, ok: false, alasan: 'No. WA kosong' };
     const pesan = ('*Tembusan Surat ' + t.dari).trim() + '*\nYth. ' + p.nama + '\nNomor: ' + t.nomor + '\nPerihal: ' + t.perihal +
-      '\n\nView Surat:\n' + ALAMAT_APLIKASI + '/' + t.query;
+      '\n\nKlik untuk melihat dan mengunduh surat (tanpa akun):\n' + ALAMAT_APLIKASI + '/' + t.query;
     try {
       const res = UrlFetchApp.fetch('https://api.fonnte.com/send', {
         method: 'post', headers: { Authorization: token }, muteHttpExceptions: true,
@@ -349,7 +349,7 @@ function tautanTembusan_(noAgenda) {
   return {
     status: 'success', penerima: penerima, query: query, dari: String(r.Unit || '').replace(/^'/, ''),
     nomor: String(r.Nomor_Surat || ''), perihal: String(r.Perihal || ''),
-    url: ScriptApp.getService().getUrl() + query
+    url: ALAMAT_APLIKASI + '/' + query
   };
 }
 
