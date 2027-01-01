@@ -9935,7 +9935,7 @@ google.script.run.withSuccessHandler(function (r) {
   let diabaikan = false; // hanya berlaku sampai halaman dibuka ulang
 
   function tampilkan() {
-    const sudahTerpasang = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true || baca(localStorage, 'unigha_terpasang');
+    const sudahTerpasang = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true || baca(localStorage, 'unigha_terpasang');
     // Tampil setiap kali link dibuka/di-refresh selama belum dipasang.
     // Di link Apps Script aplikasi tidak bisa dipasang, jadi tidak ditampilkan.
     modal.hidden = !!(sudahTerpasang || diabaikan || /googleusercontent\.com$/.test(location.hostname));
