@@ -10455,47 +10455,9 @@ function tandaiDibaca(baru) {
   body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   input, textarea, select, [contenteditable="true"], [contenteditable="true"] * { -webkit-user-select: text; user-select: text; }
   img { -webkit-user-drag: none; }
-  #wm-aman { position: fixed; inset: 0; z-index: 2147483000; pointer-events: none; display: none; }
-  html.layar-tertutup body { filter: blur(18px); }
-  @media print { #wm-aman { display: none !important; } html.layar-tertutup body { filter: none; } }
 </style>
 <script>
 (function () {
-  function akunAktif() {
-    try { if (currentUser) return currentUser.name || currentUser.username; } catch (e) {}
-    try { const p = bacaSesiPengirim(); if (p) return p.nama || p.name || p.email; } catch (e) {}
-    return '';
-  }
-  const wm = document.createElement('div');
-  wm.id = 'wm-aman';
-  document.body.appendChild(wm);
-
-  // Watermark nama + waktu: foto/screenshot yang bocor bisa dilacak pemiliknya
-  function pasangWatermark() {
-    const nama = akunAktif();
-    wm.style.display = nama ? 'block' : 'none';
-    if (!nama) return;
-    const c = document.createElement('canvas');
-    c.width = 320; c.height = 200;
-    const g = c.getContext('2d');
-    g.translate(160, 100); g.rotate(-Math.PI / 7);
-    g.textAlign = 'center'; g.font = '13px sans-serif'; g.fillStyle = 'rgba(100,116,139,0.16)';
-    g.fillText(nama, 0, 0);
-    g.fillText(new Date().toLocaleString('id-ID'), 0, 18);
-    wm.style.backgroundImage = 'url(' + c.toDataURL() + ')';
-  }
-  pasangWatermark();
-  setInterval(pasangWatermark, 3000);
-
-  // Buramkan layar saat aplikasi ditinggalkan
-  const tutup = v => document.documentElement.classList.toggle('layar-tertutup', v && !!akunAktif());
-  window.addEventListener('blur', () => setTimeout(() => {
-    if (!document.hasFocus() && (!document.activeElement || document.activeElement.tagName !== 'IFRAME')) tutup(true);
-  }, 150));
-  window.addEventListener('focus', () => tutup(false));
-  document.addEventListener('pointerdown', () => tutup(false), true);
-  document.addEventListener('visibilitychange', () => tutup(document.hidden));
-
   const bisaKetik = t => t && t.closest && t.closest('input, textarea, [contenteditable="true"]');
   ['contextmenu', 'copy', 'cut', 'dragstart'].forEach(ev =>
     document.addEventListener(ev, e => { if (!bisaKetik(e.target)) e.preventDefault(); }));
@@ -10504,9 +10466,6 @@ function tandaiDibaca(baru) {
     const k = String(e.key || '').toLowerCase();
     if (k === 'f12' || ((e.ctrlKey || e.metaKey) && (k === 's' || k === 'u')) ||
         ((e.ctrlKey || e.metaKey) && e.shiftKey && ['i', 'j', 'c'].includes(k))) e.preventDefault();
-  });
-  document.addEventListener('keyup', e => {
-    if (e.key === 'PrintScreen' && navigator.clipboard) navigator.clipboard.writeText('').catch(() => {});
   });
 })();
 </script>
