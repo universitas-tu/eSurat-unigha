@@ -512,6 +512,7 @@
         <button type="button" onclick="switchTab('surat-masuk')" id="nav-surat-masuk" class="nav-item"><span class="l"><i data-lucide="inbox"></i><span>Data Surat Masuk</span></span><span id="badge-masuk" class="nav-badge">0</span></button>
         <button type="button" onclick="switchTab('surat-keluar')" id="nav-surat-keluar" class="nav-item"><span class="l"><i data-lucide="send"></i><span>Data Surat Keluar</span></span><span id="badge-keluar" class="nav-badge">0</span></button>
         <button type="button" onclick="switchTab('disposisi')" id="nav-disposisi" class="nav-item"><span class="l"><i data-lucide="git-fork"></i><span>Lembar Disposisi</span></span><span id="badge-disposisi" class="nav-badge">0</span></button>
+        <button type="button" onclick="bukaSuratTembusan()" id="nav-tembusan" class="nav-item"><span class="l"><i data-lucide="mail-open"></i><span>Surat Tembusan</span></span></button>
         <button type="button" onclick="switchTab('buat-word')" id="nav-buat-word" class="nav-item"><span class="l"><i data-lucide="file-type-2"></i><span>Draf Surat (Word)</span></span></button>
         <button type="button" onclick="switchTab('laporan')" id="nav-laporan" class="nav-item"><span class="l"><i data-lucide="bar-chart-3"></i><span>Report Masuk &amp; Keluar</span></span></button>
         <p class="nav-label">Keuangan</p>
@@ -1337,6 +1338,7 @@
               <input type="password" id="acc-pass" required placeholder="Password / Kode" class="rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs" />
               <input type="text" id="acc-name" required placeholder="Nama Lengkap &amp; Gelar" class="rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs" />
               <input type="text" id="acc-unit" required placeholder="Jabatan / Unit Kerja" class="rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs" />
+              <input type="tel" id="acc-wa" placeholder="No. WA (08...)" aria-label="Nomor WhatsApp akun" class="rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs" />
               <select id="acc-role" class="rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs font-semibold">
                 <option value="Administrator">Administrator</option>
                 <option value="Operator">Operator</option>
@@ -2684,6 +2686,7 @@
 </div>
 <div><label class="ep-label" for="edit-prof-name">Nama lengkap &amp; gelar</label><textarea id="edit-prof-name" class="ep-input" rows="2" maxlength="100" required onkeydown="if(event.key==='Enter')event.preventDefault()"></textarea></div>
 <div><label class="ep-label" for="edit-prof-unit">Jabatan / unit kerja</label><textarea id="edit-prof-unit" class="ep-input" rows="2" maxlength="120" required onkeydown="if(event.key==='Enter')event.preventDefault()"></textarea></div>
+<div><label class="ep-label" for="edit-prof-wa">No. WhatsApp</label><input id="edit-prof-wa" type="tel" class="ep-input" maxlength="20" placeholder="08..."></div>
 </div>
         <div class="ep-aksi">
           <button type="button" class="ep-batal" onclick="closeModal('modal-edit-profile')">Batal</button>
@@ -3197,7 +3200,7 @@
       // Akun Pimpinan: hanya menu Disposisi; akun lain: semua menu sesuai role
       document.querySelectorAll('#sidebar nav > *').forEach(el => {
         if (el.id === 'nav-group-setting' || el.id === 'nav-group-admin') return;
-        el.hidden = pimpinan && !['nav-disposisi', 'nav-registrasi', 'nav-surat-saya'].includes(el.id);
+        el.hidden = pimpinan && !['nav-disposisi', 'nav-registrasi', 'nav-surat-saya', 'nav-tembusan'].includes(el.id);
       });
       const pubBtn = document.querySelector('button[onclick="bukaPagePengirim()"].hdr-primary');
       if (pubBtn) pubBtn.hidden = pimpinan;
@@ -3497,6 +3500,12 @@
       tampilAvatarEdit(currentUser.photo, currentUser.name, 'edit-prof-preview', 'edit-prof-initials');
       document.getElementById('edit-prof-name').value = currentUser.name || '';
       document.getElementById('edit-prof-unit').value = currentUser.unit || '';
+      const isianWA = document.getElementById('edit-prof-wa');
+      isianWA.value = ''; delete isianWA.dataset.lama; isianWA.disabled = true;
+      if (hasRealAppsScriptRunner()) callAppsScript('waSaya').then(r => {
+        isianWA.value = isianWA.dataset.lama = String((r && r.wa) || '').replace(/^62/, '0');
+        isianWA.disabled = false;
+      }).catch(() => { isianWA.placeholder = 'Gagal memuat nomor'; });
       document.getElementById('modal-edit-profile').classList.remove('hidden');
       refreshIcons();
     }
@@ -3516,6 +3525,11 @@
           if (!hasil || hasil.status !== 'success') { showToast((hasil && hasil.message) || 'Profil belum tersimpan.'); return; }
           token = hasil.token || token;
           currentUser.token = token;
+          const isianWA = document.getElementById('edit-prof-wa');
+          if (!isianWA.disabled && isianWA.value.trim() !== isianWA.dataset.lama) {
+            const w = await callAppsScript('simpanWaSaya', isianWA.value.trim());
+            if (!w || w.status !== 'success') pesan = (w && w.message) || 'No. WhatsApp belum tersimpan.';
+          }
         } catch (err) { showToast('Profil belum tersimpan: ' + ((err && err.message) || 'koneksi bermasalah')); return; }
       }
       currentUser = { ...currentUser, name: name, unit: unit, token: token };
@@ -4352,7 +4366,7 @@
       if (peringatanBerkas) showToast('Data tersimpan, tetapi lampiran gagal: ' + peringatanBerkas);
       switchTab(jenis === 'Masuk' ? 'surat-masuk' : 'surat-keluar');
       if (isMasuk && bolehLembarAwal()) bukaLembarSurat(dataBaru, true);
-      if (dataBaru.tembusan && hasBackend()) window.kirimTembusanWA(dataBaru.id);
+      if (dataBaru.tembusan && hasBackend()) window.kirimTembusanWA(dataBaru.id, true);
     }
 
     function applyWordTemplate() {
@@ -8145,9 +8159,11 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
       const name = document.getElementById('acc-name').value.trim();
       const unit = document.getElementById('acc-unit').value.trim();
       const role = document.getElementById('acc-role').value;
+      const wa = document.getElementById('acc-wa').value.trim();
+      if (wa && !/^(\+?62|0)8\d{7,12}$/.test(wa.replace(/[\s-]/g, ''))) return showToast('Nomor WhatsApp tidak valid. Contoh: 081234567890');
 
       const existingIdx = daftarAkun.findIndex(u => String(u.username).toLowerCase() === username.toLowerCase());
-      const newAcc = { username, pass, name, unit, role, status: 'Aktif' };
+      const newAcc = { username, pass, name, unit, role, wa, status: 'Aktif' };
       if (existingIdx !== -1) {
         daftarAkun[existingIdx] = newAcc;
       } else {
@@ -9374,7 +9390,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
           <span class="min-w-0 flex-1">
             <b class="block text-sm text-slate-900 truncate">${escapeHtml(s.perihal || '-')}</b>
             <span class="block text-[11px] text-slate-500 truncate">${escapeHtml(s.id)} &middot; ${escapeHtml(s.nomor || '-')}</span>
-            <span class="block text-[11px] text-slate-500 truncate">${kotakAktif === 'terima' ? 'Dari ' + escapeHtml(s.inputBy || s.pengirim || '-') + (String(s.tembusan || '').toLowerCase().split(';').includes(akunSaya()) ? ' (tembusan)' : '') + (s.catatanKirim ? ' | Catatan: ' + escapeHtml(s.catatanKirim) : '') : 'Kepada ' + escapeHtml(s.tujuan || s.akunPengguna || '-')} &middot; ${escapeHtml(formatTglBulan(s.tglDiterima || s.tanggal))}</span>
+            <span class="block text-[11px] text-slate-500 truncate">${kotakAktif === 'terima' ? 'Dari ' + escapeHtml(s.inputBy || s.pengirim || '-') + (s.jenis === 'Keluar' && String(s.tembusan || '').split(';').some(t => t.split('|')[0].trim() === currentUser.name) ? ' (tembusan)' : '') + (s.catatanKirim ? ' | Catatan: ' + escapeHtml(s.catatanKirim) : '') : 'Kepada ' + escapeHtml(s.tujuan || s.akunPengguna || '-')} &middot; ${escapeHtml(formatTglBulan(s.tglDiterima || s.tanggal))}</span>
           </span>
           <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400"></i>
         </button>`).join('') : '<p class="hp-kartu text-center text-xs text-slate-400">Belum ada surat.</p>';
@@ -9401,9 +9417,11 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
       const pimpinan = isPimpinan();
       const kartu = pimpinan
         ? kartuLayanan('git-fork', 'Disposisi', document.getElementById('badge-disposisi').textContent + ' tugas menunggu', "switchTab('disposisi')") +
-          kartuLayanan('mails', 'Kotak Surat Saya', suratKotak('terima').length + ' surat untuk Anda', "switchTab('surat-saya')")
+          kartuLayanan('mails', 'Kotak Surat Saya', suratKotak('terima').length + ' surat untuk Anda', "switchTab('surat-saya')") +
+          kartuLayanan('mail-open', 'Surat Tembusan', 'Baca dan unduh tembusan', 'bukaSuratTembusan()')
         : kartuLayanan('inbox', 'Surat Masuk', document.getElementById('badge-masuk').textContent + ' surat tercatat', "switchTab('surat-masuk')") +
-          kartuLayanan('send', 'Surat Keluar', document.getElementById('badge-keluar').textContent + ' surat tercatat', "switchTab('surat-keluar')");
+          kartuLayanan('send', 'Surat Keluar', document.getElementById('badge-keluar').textContent + ' surat tercatat', "switchTab('surat-keluar')") +
+          kartuLayanan('mail-open', 'Surat Tembusan', 'Baca dan unduh tembusan', 'bukaSuratTembusan()');
       // Ikon mengikuti menu samping, sehingga hak akses tiap peran tetap sama
       const menu = Array.from(document.querySelectorAll('#sidebar .nav-item'))
         .filter(b => b.id !== 'nav-dashboard' && !b.closest('[hidden]'))
@@ -9778,18 +9796,56 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
     isiTemplate(modal('<strong>Template Surat ' + escapeHtml(id) + '</strong><div></div>').querySelector('strong').nextSibling, id);
   }
   // Kirim tembusan lewat WhatsApp dengan tautan surat tanpa login
-  window.kirimTembusanWA = async id => {
+  window.bukaSuratTembusan = async () => {
     try {
+      const r = await callAppsScript('suratTembusanSaya');
+      modal('<strong>Surat Tembusan</strong>' + (r.surat.length ? r.surat.map(s =>
+        '<div style="margin-top:12px;font-size:13px;overflow-wrap:anywhere"><b>' + escapeHtml(s.perihal) + '</b><br>' + escapeHtml(s.dari + ' \u00b7 ' + s.nomor) +
+        '<br><a class="x-link" target="_blank" rel="noopener" href="' + escapeHtml(/googleusercontent\.com$/.test(location.hostname) ? s.url : location.origin + '/' + s.query) + '">Buka dan unduh</a></div>').join('')
+        : '<p style="margin-top:10px;font-size:13px">Belum ada tembusan.' + (r.punyaWA ? '' : ' Isi No. WhatsApp di Edit Profil agar tembusan untuk Anda muncul di sini.') + '</p>'));
+    } catch (e) { gagal(e); }
+  };
+  // Administrator memasang token Fonnte langsung dari aplikasi
+  function formToken(m, id) {
+    if (!isAdministrator()) return;
+    const d = document.createElement('div');
+    d.style.cssText = 'margin-top:14px;font-size:12px';
+    d.innerHTML = '<b>Kirim otomatis (token Fonnte)</b><input type="password" autocomplete="off" placeholder="Tempel token di sini" style="display:block;width:100%;margin:6px 0;padding:9px;border:1px solid #bfdbfe;border-radius:8px"><button type="button" class="x-btn">Simpan &amp; kirim</button>';
+    d.querySelector('button').onclick = async () => {
+      try {
+        const r = await callAppsScript('aturTokenWA', d.querySelector('input').value);
+        if (r.status !== 'success') return showToast(r.message);
+        m.remove();
+        window.kirimTembusanWA(id, true);
+      } catch (e) { gagal(e); }
+    };
+    m.querySelector('.x-tutup').before(d);
+  }
+  // otomatis = dipanggil setelah surat disimpan; dari tombol daftar ditanya dulu agar tidak terkirim dua kali
+  window.kirimTembusanWA = async (id, otomatis) => {
+    try {
+      const adaGateway = otomatis || confirm('Kirim tembusan surat ini via WhatsApp sekarang?');
+      if (!adaGateway) return;
+      if (otomatis) showToast('Mengirim tembusan via WhatsApp...');
+      const k = await callAppsScript('kirimTembusanOtomatis', id);
+      if (k.status === 'success') {
+        const hasilKirim = modal('<strong>Hasil Pengiriman WhatsApp</strong>' + k.hasil.map(x =>
+          '<div style="margin-top:8px;font-size:13px">' + (x.ok ? '\u2705 ' : '\u274c ') + escapeHtml(x.nama) + (x.ok ? ' &mdash; diproses untuk dikirim' : ' &mdash; gagal' + (x.alasan ? ': ' + escapeHtml(x.alasan) : '')) + '</div>').join(''));
+        if (k.hasil.some(x => !x.ok && /token/i.test(x.alasan))) formToken(hasilKirim, id);
+        return;
+      }
+      if (k.status !== 'belum') return showToast(k.message || 'Tembusan belum terkirim.');
       const r = await callAppsScript('tautanTembusan', id);
       if (r.status !== 'success') return showToast(r.message);
       // Di Vercel tautan membuka aplikasi; dari Apps Script memakai halaman server
       const url = /googleusercontent\.com$/.test(location.hostname) ? r.url : location.origin + '/' + r.query;
       // Judul mengikuti jabatan penandatangan, mis. "Tembusan Surat Rektor"
       const pesan = nama => encodeURIComponent(('*Tembusan Surat ' + (r.dari || '')).trim() + '*\nYth. ' + nama + '\nNomor: ' + r.nomor + '\nPerihal: ' + r.perihal + '\n\nView Surat:\n' + url);
-      modal('<strong>Kirim Tembusan via WhatsApp</strong>' + r.penerima.map(p =>
+      const manual = modal('<strong>Kirim Tembusan via WhatsApp</strong><p style="font-size:12px;color:#b45309;margin-top:6px">Kirim otomatis belum aktif' + (isAdministrator() ? '.' : ', hubungi Administrator.') + '</p>' + r.penerima.map(p =>
         '<div style="margin-top:10px;font-size:13px"><b>' + escapeHtml(p.nama) + '</b><br>' +
         (p.wa ? escapeHtml(String(p.wa).replace(/^62/, '0')) : 'No. WA belum diisi (pilih kontak di WhatsApp)') +
         '<br><a class="x-link" target="_blank" rel="noopener" href="https://wa.me/' + String(p.wa || '').replace(/\D/g, '') + '?text=' + pesan(p.nama) + '">Kirim WA</a></div>').join(''));
+      formToken(manual, id);
     } catch (e) { gagal(e); }
   };
   // Tautan tembusan (?surat=..&k=..): hanya lihat, baca, dan unduh surat tanpa login
