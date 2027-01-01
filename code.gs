@@ -169,7 +169,79 @@ function doPost(e) {
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }
 
+// ===== Tembusan via WhatsApp: nomor akun & tautan surat tanpa login =====
+function simpanNoWA_(username, nomor) {
+  let wa = String(nomor || '').replace(/\D/g, '').replace(/^0/, '62');
+  if (wa && !/^62\d{8,13}$/.test(wa)) return { status: 'error', message: 'Nomor WhatsApp tidak valid. Contoh: 081234567890' };
+  const sheet = getDatabaseSpreadsheet_().getSheetByName(SHEET_NAMES.USERS);
+  const baris = findUserRow_(sheet, username);
+  if (!baris) return { status: 'error', message: 'Akun tidak ditemukan.' };
+  let kolom = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].indexOf('No_WA') + 1;
+  if (!kolom) {
+    kolom = sheet.getLastColumn() + 1;
+    sheet.getRange(1, kolom).setValue('No_WA'); // kolom baru dibuat otomatis
+  }
+  sheet.getRange(baris, kolom).setNumberFormat('@').setValue(wa);
+  SpreadsheetApp.flush();
+  return { status: 'success', wa: wa };
+}
+
+function cariSuratTembusan_(noAgenda) {
+  const id = String(noAgenda || '').trim().toUpperCase();
+  const ss = getDatabaseSpreadsheet_();
+  const names = getAllSuratSheetNames_();
+  for (let i = 0; i < names.length; i++) {
+    const sheet = ss.getSheetByName(names[i]);
+    const r = sheet && readSheetObjects_(sheet).find(x =>
+      String(x.No_Agenda || '').trim().toUpperCase() === id &&
+      String(x.Jenis || '').trim().toLowerCase() === 'keluar' && String(x.Tembusan || '').trim());
+    if (r) return r;
+  }
+  return null;
+}
+
+// Tanda tangan tautan: tidak bisa ditebak, dan tautan lama gugur bila nomor agenda dipakai ulang
+function kunciTautan_(r) {
+  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(
+    'surat|' + String(r.No_Agenda).trim().toUpperCase() + '|' + waktuSuratRow_(r), rahasiaSesi_())).slice(0, 24);
+}
+
+function tautanTembusan_(noAgenda) {
+  const r = cariSuratTembusan_(noAgenda);
+  if (!r) return { status: 'error', message: 'Surat dengan tembusan tidak ditemukan.' };
+  const akun = daftarAkunPengguna_();
+  const penerima = String(r.Tembusan).split(';').filter(Boolean).map(u =>
+    akun.find(x => x.username.toLowerCase() === u.trim().toLowerCase()) || { username: u.trim(), nama: u.trim(), wa: '' });
+  return {
+    status: 'success', penerima: penerima,
+    nomor: String(r.Nomor_Surat || ''), perihal: String(r.Perihal || ''),
+    url: ScriptApp.getService().getUrl() + '?surat=' + encodeURIComponent(String(r.No_Agenda).trim()) + '&k=' + kunciTautan_(r)
+  };
+}
+
+function halamanSuratBebas_(p) {
+  const aman = v => String(v || '').replace(/^'/, '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const tgl = v => v instanceof Date ? Utilities.formatDate(v, TIMEZONE, 'dd-MM-yyyy') : v;
+  const r = cariSuratTembusan_(p.surat);
+  let isi = '<p>Tautan tidak berlaku atau surat sudah dihapus.</p>';
+  if (r && p.k === kunciTautan_(r)) {
+    const berkas = String(r.Link_Lampiran || '').match(/https:\/\/[^\s|;"<>]+/g) || [];
+    isi = [['Nomor', r.Nomor_Surat], ['Tanggal', tgl(r.Tanggal)], ['Dari', r.Unit], ['Kepada', r.Tujuan_Unit], ['Perihal', r.Perihal]]
+      .map(x => '<p><small>' + x[0] + '</small><br><b>' + aman(x[1]) + '</b></p>').join('') +
+      '<p style="white-space:pre-wrap">' + aman(r.Isi_Ringkas) + '</p>' +
+      (berkas.length ? berkas.map((u, i) => '<a href="' + aman(u) + '" target="_blank">Buka berkas surat' + (berkas.length > 1 ? ' ' + (i + 1) : '') + '</a>').join('')
+        : '<p><small>Surat ini tidak memiliki berkas lampiran.</small></p>');
+  }
+  return HtmlService.createHtmlOutput(
+    '<style>body{font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:20px;color:#0f172a;overflow-wrap:anywhere}' +
+    'small{color:#64748b}a{display:block;margin-top:12px;padding:14px;border-radius:12px;background:#1d4ed8;color:#fff;text-align:center;text-decoration:none}</style>' +
+    '<h3>Tembusan Surat<br><small>Universitas Jabal Ghafur</small></h3>' + isi)
+    .setTitle('Tembusan Surat - E-Surat UNIGHA')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1.0');
+}
+
 function doGet(e) {
+  if (e && e.parameter && e.parameter.surat) return halamanSuratBebas_(e.parameter);
   return HtmlService.createTemplateFromFile(HTML_TEMPLATE_NAME)
     .evaluate()
     .setTitle('E-Surat UNIGHA - Sistem Informasi Persuratan Universitas Jabal Ghafur')
@@ -280,6 +352,8 @@ function api(token, nama, args) {
     getInitialData: () => getInitialData_(),
     createSurat: () => createSurat_(a[0]),
     getDaftarAkunPengguna: () => daftarAkunPengguna_(),
+    simpanNoWA: () => simpanNoWA_(a[0], a[1]),
+    tautanTembusan: () => tautanTembusan_(a[0]),
     updateSurat: () => updateSurat_(a[0]),
     deleteSurat: () => deleteSurat_(a[0], a[1], a[2]),
     addDisposisi: () => addDisposisi_(a[0]),
@@ -719,7 +793,8 @@ function daftarAkunPengguna_() {
     .map(u => ({
       username: String(u.Username || '').trim(),
       nama: String(u.Nama_Lengkap || u.Username || '').replace(/^'/, ''),
-      unit: String(u.Jabatan_Unit || '').replace(/^'/, '')
+      unit: String(u.Jabatan_Unit || '').replace(/^'/, ''),
+      wa: String(u.No_WA || '').replace(/^'/, '')
     }))
     .filter(u => u.username)
     .sort((x, y) => x.nama.localeCompare(y.nama));
