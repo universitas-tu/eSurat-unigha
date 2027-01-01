@@ -182,7 +182,7 @@ function sheetKontak_() {
 
 function daftarKontakTembusan_() {
   return readSheetObjects_(sheetKontak_())
-    .map(r => ({ nama: String(r.Nama || '').replace(/^'/, ''), wa: String(r.No_WA || '').replace(/\D/g, '') }))
+    .map(r => ({ nama: String(r.Nama || '').replace(/^'/, ''), wa: String(r.No_WA || '').replace(/\D/g, '').replace(/^0/, '62').replace(/^8/, '628') }))
     .filter(k => k.nama && k.wa)
     .sort((x, y) => x.nama.localeCompare(y.nama));
 }
@@ -195,7 +195,7 @@ function simpanKontakTembusan_(nama, nomor) {
   if (!/^62\d{8,13}$/.test(wa)) return { status: 'error', message: 'Nomor WhatsApp tidak valid. Contoh: 081234567890' };
   const sheet = sheetKontak_();
   const data = sheet.getDataRange().getValues();
-  let baris = data.findIndex((r, i) => i > 0 && String(r[1]).replace(/\D/g, '') === wa) + 1;
+  let baris = data.findIndex((r, i) => i > 0 && String(r[1]).replace(/\D/g, '').replace(/^0/, '62').replace(/^8/, '628') === wa) + 1;
   if (!baris) baris = data.length + 1;
   sheet.getRange(baris, 1, 1, 2).setNumberFormat('@').setValues([[namaBaru, wa]]);
   SpreadsheetApp.flush();
@@ -231,7 +231,7 @@ function tautanTembusan_(noAgenda) {
   });
   const query = '?surat=' + encodeURIComponent(String(r.No_Agenda).trim()) + '&k=' + kunciTautan_(r);
   return {
-    status: 'success', penerima: penerima, query: query,
+    status: 'success', penerima: penerima, query: query, dari: String(r.Unit || '').replace(/^'/, ''),
     nomor: String(r.Nomor_Surat || ''), perihal: String(r.Perihal || ''),
     url: ScriptApp.getService().getUrl() + query
   };
@@ -267,7 +267,7 @@ function halamanSuratBebas_(p) {
   return HtmlService.createHtmlOutput(
     '<style>body{font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:20px;color:#0f172a;overflow-wrap:anywhere}' +
     'small{color:#64748b}a{display:block;margin-top:12px;padding:14px;border-radius:12px;background:#1d4ed8;color:#fff;text-align:center;text-decoration:none}</style>' +
-    '<h3>Tembusan Surat<br><small>Universitas Jabal Ghafur</small></h3>' + isi)
+    '<h3>Tembusan Surat ' + (r && p.k === kunciTautan_(r) ? aman(r.Unit) : '') + '<br><small>Universitas Jabal Ghafur</small></h3>' + isi)
     .setTitle('Tembusan Surat - E-Surat UNIGHA')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1.0');
 }
