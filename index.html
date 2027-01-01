@@ -4171,6 +4171,16 @@
             const p = akun.find(x => pilihanKirim[jenis === 'pengirim' ? 'pengirim' : 'kirim'].has(x.username));
             if (p && !t.readOnly && !t.value.trim()) t.value = p.unit || p.nama || p.username;
           };
+          if (jenis === 'tembusan') {
+            const info = label.querySelectorAll('span span')[1];
+            info.textContent = (a.unit ? a.unit + ' \u00b7 ' : '') + (a.wa ? 'WA: ' + String(a.wa).replace(/^62/, '0') : 'No. WA belum diisi');
+            const ubah = document.createElement('button');
+            ubah.type = 'button';
+            ubah.className = 'ml-auto shrink-0 px-2 py-1 rounded-lg border border-blue-200 text-blue-700 font-bold';
+            ubah.textContent = a.wa ? 'Ubah WA' : 'Isi WA';
+            ubah.onclick = ev => { ev.preventDefault(); isiNoWA(a); };
+            label.appendChild(ubah);
+          }
           grid.appendChild(label);
         });
         const nama = akun.filter(a => pilihanKirim[jenis].has(a.username)).map(a => a.nama || a.username);
@@ -4178,6 +4188,16 @@
         saringAkun(jenis);
         grid.scrollTop = posisi;
       });
+    }
+    async function isiNoWA(a) {
+      const nomor = window.prompt('No. WhatsApp ' + (a.nama || a.username) + ' (contoh 081234567890):', a.wa ? String(a.wa).replace(/^62/, '0') : '');
+      if (nomor === null) return;
+      try {
+        const r = await callAppsScript('simpanNoWA', a.username, nomor);
+        if (!r || r.status !== 'success') return showToast((r && r.message) || 'Nomor belum tersimpan.');
+        await muatAkunPengguna();
+        showToast('Nomor WhatsApp disimpan.');
+      } catch (e) { showToast('Nomor belum tersimpan: ' + (e.message || e)); }
     }
     function saringAkun(jenis) {
       const kata = document.getElementById('cari-' + jenis).value.trim().toLowerCase();
@@ -4306,6 +4326,7 @@
       if (peringatanBerkas) showToast('Data tersimpan, tetapi lampiran gagal: ' + peringatanBerkas);
       switchTab(jenis === 'Masuk' ? 'surat-masuk' : 'surat-keluar');
       if (isMasuk && bolehLembarAwal()) bukaLembarSurat(dataBaru, true);
+      if (dataBaru.tembusan && hasBackend()) window.kirimTembusanWA(dataBaru.id);
     }
 
     function applyWordTemplate() {
@@ -9299,7 +9320,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
       daftarAkun.forEach(u => {
         const peran = String(u.role || '').toLowerCase();
         if (u.username && peran !== 'pengirim' && String(u.status || 'Aktif').toLowerCase() === 'aktif') {
-          peta.set(String(u.username).toLowerCase(), { username: u.username, nama: u.name, unit: u.unit || u.role });
+          peta.set(String(u.username).toLowerCase(), { ...peta.get(String(u.username).toLowerCase()), username: u.username, nama: u.name, unit: u.unit || u.role });
         }
       });
       peta.delete(akunSaya());
@@ -9730,10 +9751,31 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
   function bukaTemplate(id) {
     isiTemplate(modal('<strong>Template Surat ' + escapeHtml(id) + '</strong><div></div>').querySelector('strong').nextSibling, id);
   }
+  // Kirim tembusan lewat WhatsApp dengan tautan surat tanpa login
+  window.kirimTembusanWA = async id => {
+    try {
+      const r = await callAppsScript('tautanTembusan', id);
+      if (r.status !== 'success') return showToast(r.message);
+      const pesan = nama => encodeURIComponent('Yth. ' + nama + ',\nTembusan surat Universitas Jabal Ghafur\nNomor: ' + r.nomor + '\nPerihal: ' + r.perihal + '\n\nLihat surat (tanpa login):\n' + r.url);
+      modal('<strong>Kirim Tembusan via WhatsApp</strong>' + r.penerima.map(p =>
+        '<div style="margin-top:10px;font-size:13px"><b>' + escapeHtml(p.nama) + '</b><br>' +
+        (p.wa ? escapeHtml(String(p.wa).replace(/^62/, '0')) : 'No. WA belum diisi (pilih kontak di WhatsApp)') +
+        '<br><a class="x-link" target="_blank" rel="noopener" href="https://wa.me/' + String(p.wa || '').replace(/\D/g, '') + '?text=' + pesan(p.nama) + '">Kirim WA</a></div>').join(''));
+    } catch (e) { gagal(e); }
+  };
   function tombolLampiran() {
     document.querySelectorAll('#internal-app-layout button[onclick^="openPreviewModal(\'"]:not([data-x])').forEach(b => {
       b.dataset.x = 1;
       const id = b.getAttribute('onclick').split("'")[1];
+      const keluar = daftarSurat.find(s => s.id === id && s.jenis === 'Keluar' && s.tembusan);
+      if (keluar && currentUser && currentUser.role !== 'User Pimpinan') {
+        const w = document.createElement('button');
+        w.type = 'button'; w.title = 'Kirim tembusan via WhatsApp'; w.setAttribute('aria-label', w.title);
+        w.className = b.className; w.style.marginLeft = '4px';
+        w.innerHTML = '<i data-lucide="send" style="width:14px;height:14px;display:inline-block"></i>';
+        w.onclick = ev => { ev.stopPropagation(); window.kirimTembusanWA(id); };
+        b.after(w); refreshIcons();
+      }
       if (!internal(id)) return;
       const l = document.createElement('button');
       l.type = 'button'; l.title = 'Lampiran surat'; l.setAttribute('aria-label', 'Lampiran surat');
