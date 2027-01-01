@@ -9784,7 +9784,8 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
       if (r.status !== 'success') return showToast(r.message);
       // Di Vercel tautan membuka aplikasi; dari Apps Script memakai halaman server
       const url = /googleusercontent\.com$/.test(location.hostname) ? r.url : location.origin + '/' + r.query;
-      const pesan = nama => encodeURIComponent('Yth. ' + nama + ',\nTembusan surat Universitas Jabal Ghafur\nNomor: ' + r.nomor + '\nPerihal: ' + r.perihal + '\n\nLihat surat (tanpa login):\n' + url);
+      // Judul mengikuti jabatan penandatangan, mis. "Tembusan Surat Rektor"
+      const pesan = nama => encodeURIComponent(('*Tembusan Surat ' + (r.dari || '')).trim() + '*\nYth. ' + nama + '\nNomor: ' + r.nomor + '\nPerihal: ' + r.perihal + '\n\nView Surat:\n' + url);
       modal('<strong>Kirim Tembusan via WhatsApp</strong>' + r.penerima.map(p =>
         '<div style="margin-top:10px;font-size:13px"><b>' + escapeHtml(p.nama) + '</b><br>' +
         (p.wa ? escapeHtml(String(p.wa).replace(/^62/, '0')) : 'No. WA belum diisi (pilih kontak di WhatsApp)') +
@@ -9806,6 +9807,8 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
     try {
       const r = await srv('lihatSuratBebas', q.get('surat'), q.get('k'));
       if (r.status !== 'success') return tulis('<p style="margin-top:16px">' + escapeHtml(r.message) + '</p>');
+      const dari = (r.baris.find(x => x[0] === 'Dari') || [])[1] || '';
+      const judul = html => html.replace('Tembusan Surat<br>', 'Tembusan Surat ' + escapeHtml(dari) + '<br>');
       tulis(r.baris.map(x => '<p style="margin-top:12px"><small style="color:#64748b">' + x[0] + '</small><br><b>' + escapeHtml(x[1]) + '</b></p>').join('') +
         '<p style="margin-top:12px;white-space:pre-wrap">' + escapeHtml(r.isi) + '</p>' +
         r.berkas.map(f => {
@@ -9816,6 +9819,7 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
             : '<a style="' + tombol + '" target="_blank" rel="noopener" href="' + escapeHtml(f.url) + '">Buka berkas</a>';
         }).join('') +
         (r.berkas.length ? '' : '<button type="button" style="' + tombol + '" onclick="window.print()">Cetak / simpan PDF</button>'));
+      layar.querySelector('h2').innerHTML = judul(layar.querySelector('h2').innerHTML);
     } catch (e) { tulis('<p style="margin-top:16px">Surat gagal dimuat. Periksa koneksi lalu muat ulang halaman.</p>'); }
   })();
   function tombolLampiran() {
