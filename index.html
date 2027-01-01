@@ -41,6 +41,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
     <script>
+  var APP_USER = /^\/user\/?$/.test(location.pathname);
+  var NAMA_APP = APP_USER ? 'E-Surat User' : 'E-Surat Admin';
+  var KUNCI_PASANG = APP_USER ? 'unigha_terpasang_user' : 'unigha_terpasang';
+  document.write('<meta name="apple-mobile-web-app-title" content="' + NAMA_APP + '">');
   document.write('<link rel="manifest" href="' + (/^\/user\/?$/.test(location.pathname) ? '/manifest-user.json' : '/manifest.json') + '">');
   // Link /user: langsung tampilkan login User sejak halaman dibuka/di-refresh (tanpa kedip login pegawai)
   if (/^\/user\/?$/.test(location.pathname)) {
@@ -70,7 +74,7 @@
   window.addEventListener('beforeinstallprompt', function (e) {
     e.preventDefault();
     window.ajakanPasang = e;
-    try { localStorage.removeItem('unigha_terpasang'); } catch (x) {}
+    try { localStorage.removeItem(KUNCI_PASANG); } catch (x) {}
     document.dispatchEvent(new Event('siap-pasang'));
   });
 </script>
@@ -9933,6 +9937,7 @@ google.script.run.withSuccessHandler(function (r) {
   let diabaikan = false; // hanya berlaku sampai halaman dibuka ulang
 
   const abaikan = document.getElementById('btn-abaikan');
+  document.getElementById('judul-pasang').textContent = 'Pasang aplikasi ' + (APP_USER ? 'E-Surat User' : 'E-Surat Admin/Operator');
   const teksAwal = teks.textContent;
   let proses = false, tunggu; // proses = pemasangan sedang berjalan
 
@@ -9946,10 +9951,10 @@ google.script.run.withSuccessHandler(function (r) {
 
   function selesai() {
     clearTimeout(tunggu);
-    tulis(localStorage, 'unigha_terpasang');
+    tulis(localStorage, KUNCI_PASANG);
     proses = true;
     tombol.hidden = true; abaikan.hidden = true;
-    teks.textContent = 'Aplikasi berhasil dipasang. Buka dari ikon E-Surat di layar HP atau desktop.';
+    teks.textContent = 'Aplikasi berhasil dipasang. Buka dari ikon aplikasi E-Surat di layar HP atau desktop.';
     setTimeout(() => { modal.hidden = true; }, 5000);
   }
 
@@ -9962,7 +9967,7 @@ google.script.run.withSuccessHandler(function (r) {
     const menunggu = !window.ajakanPasang && !habisTunggu && !/iphone|ipad|ipod/i.test(navigator.userAgent);
     tombol.disabled = menunggu;
     tombol.textContent = menunggu ? 'Menyiapkan...' : 'Install';
-    const sudahTerpasang = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true || baca(localStorage, 'unigha_terpasang');
+    const sudahTerpasang = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true || baca(localStorage, KUNCI_PASANG);
     // Tampil setiap kali link dibuka/di-refresh selama belum dipasang.
     // Di link Apps Script aplikasi tidak bisa dipasang, jadi tidak ditampilkan.
     modal.hidden = !!(sudahTerpasang || diabaikan || /googleusercontent\.com$/.test(location.hostname));
@@ -10007,8 +10012,8 @@ google.script.run.withSuccessHandler(function (r) {
     if (ios) return pesanTutup('Ketuk tombol Bagikan, lalu pilih "Tambah ke Layar Utama".');
     const ajakan = await tungguAjakan();
     if (!ajakan) return pesanTutup(android
-      ? 'Pemasangan belum tersedia. Jika aplikasi sudah terpasang, buka dari ikon E-Surat.'
-      : 'Pemasangan belum tersedia. Gunakan Chrome atau Edge, atau buka dari ikon E-Surat jika sudah terpasang.');
+      ? 'Pemasangan belum tersedia. Jika aplikasi sudah terpasang, buka dari ikon aplikasi E-Surat.'
+      : 'Pemasangan belum tersedia. Gunakan Chrome atau Edge, atau buka dari ikon aplikasi E-Surat jika sudah terpasang.');
     window.ajakanPasang = null;
     try {
       ajakan.prompt();               // jendela konfirmasi bawaan browser (Android & desktop)
@@ -10017,7 +10022,7 @@ google.script.run.withSuccessHandler(function (r) {
     } catch (e) { return awal(); }
     if (tombol.hidden) return;       // sudah selesai terpasang
     teks.textContent = 'Sedang memasang aplikasi, mohon tunggu...';
-    tunggu = setTimeout(() => pesanTutup('Pemasangan dilanjutkan oleh perangkat. Cek ikon E-Surat di layar utama atau daftar aplikasi.'), 30000);
+    tunggu = setTimeout(() => pesanTutup('Pemasangan dilanjutkan oleh perangkat. Cek ikon aplikasi E-Surat di layar utama atau daftar aplikasi.'), 30000);
   };
   document.getElementById('btn-abaikan').onclick = () => {
     diabaikan = true;
