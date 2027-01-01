@@ -794,11 +794,16 @@
                     </div>
                   </details>
                   <details id="pilih-tembusan" name="pilih-akun" class="rounded-xl border border-blue-200 bg-white">
-                    <summary class="cursor-pointer px-3.5 py-2.5 text-sm text-slate-700"><span class="font-bold">Tembusan (opsional):</span> <span id="ringkas-tembusan">Pilih akun</span></summary>
+                    <summary class="cursor-pointer px-3.5 py-2.5 text-sm text-slate-700"><span class="font-bold">Tembusan (opsional):</span> <span id="ringkas-tembusan">Pilih kontak</span></summary>
                     <div class="border-t border-blue-100 p-2.5">
-                      <input type="search" id="cari-tembusan" oninput="saringAkun('tembusan')" onkeydown="if(event.key==='Enter')event.preventDefault()" placeholder="Cari nama atau jabatan" aria-label="Cari akun Tembusan (opsional)" class="w-full rounded-lg border border-blue-200 px-3 py-2 text-sm">
+                      <input type="search" id="cari-tembusan" oninput="saringAkun('tembusan')" onkeydown="if(event.key==='Enter')event.preventDefault()" placeholder="Cari nama atau No. WA" aria-label="Cari akun Tembusan (opsional)" class="w-full rounded-lg border border-blue-200 px-3 py-2 text-sm">
                       <div id="grid-tembusan" class="mt-2 max-h-56 overflow-y-auto divide-y divide-slate-100"></div>
-                      <p id="kosong-tembusan" class="hidden py-2 text-xs text-slate-500">Akun tidak ditemukan.</p>
+                      <p id="kosong-tembusan" class="hidden py-2 text-xs text-slate-500">Kontak belum ada. Tambahkan di bawah ini.</p>
+                      <div class="mt-2 pt-2 border-t border-slate-100 flex flex-wrap gap-2 text-xs">
+                        <input id="kontak-nama" type="text" placeholder="Nama penerima" aria-label="Nama penerima" onkeydown="if(event.key==='Enter'){event.preventDefault();tambahKontakTembusan()}" class="flex-1 min-w-0 rounded-lg border border-blue-200 px-2.5 py-2">
+                        <input id="kontak-wa" type="tel" placeholder="No. WA (08...)" aria-label="Nomor WhatsApp" onkeydown="if(event.key==='Enter'){event.preventDefault();tambahKontakTembusan()}" class="flex-1 min-w-0 rounded-lg border border-blue-200 px-2.5 py-2">
+                        <button type="button" id="kontak-simpan" onclick="tambahKontakTembusan()" class="rounded-lg bg-blue-700 text-white font-bold px-3 py-2">Simpan</button>
+                      </div>
                     </div>
                   </details>
                   <textarea id="input-catatan-kirim" rows="3" maxlength="500" aria-label="Catatan" placeholder="Catatan untuk penerima (tidak wajib diisi)" class="w-full rounded-xl border border-blue-200 bg-white px-3.5 py-2.5 text-sm"></textarea>
@@ -4140,6 +4145,10 @@
           const r = await callAppsScript('getDaftarAkunPengguna');
           if (Array.isArray(r)) akunPenggunaList = r;
         } catch (err) { /* daftar tetap seperti sebelumnya */ }
+        try {
+          const k = await callAppsScript('daftarKontakTembusan');
+          if (Array.isArray(k)) kontakTembusan = k;
+        } catch (err) { /* kontak tetap seperti sebelumnya */ }
       }
       renderGridKirim();
     }
@@ -4149,7 +4158,7 @@
       const keluar = document.getElementById('input-jenis').value === 'Keluar';
       document.getElementById('kirim-grup').classList.toggle('hidden', !keluar);
       document.getElementById('pilih-pengirim').classList.toggle('hidden', keluar);
-      Object.keys(pilihanKirim).forEach(jenis => {
+      ['kirim', 'pengirim'].forEach(jenis => {
         const grid = document.getElementById('grid-' + jenis);
         const posisi = grid.scrollTop;
         const akun = daftarTujuanAkun();
@@ -4171,16 +4180,6 @@
             const p = akun.find(x => pilihanKirim[jenis === 'pengirim' ? 'pengirim' : 'kirim'].has(x.username));
             if (p && !t.readOnly && !t.value.trim()) t.value = p.unit || p.nama || p.username;
           };
-          if (jenis === 'tembusan') {
-            const info = label.querySelectorAll('span span')[1];
-            info.textContent = (a.unit ? a.unit + ' \u00b7 ' : '') + (a.wa ? 'WA: ' + String(a.wa).replace(/^62/, '0') : 'No. WA belum diisi');
-            const ubah = document.createElement('button');
-            ubah.type = 'button';
-            ubah.className = 'ml-auto shrink-0 px-2 py-1 rounded-lg border border-blue-200 text-blue-700 font-bold';
-            ubah.textContent = a.wa ? 'Ubah WA' : 'Isi WA';
-            ubah.onclick = ev => { ev.preventDefault(); isiNoWA(a); };
-            label.appendChild(ubah);
-          }
           grid.appendChild(label);
         });
         const nama = akun.filter(a => pilihanKirim[jenis].has(a.username)).map(a => a.nama || a.username);
@@ -4188,16 +4187,43 @@
         saringAkun(jenis);
         grid.scrollTop = posisi;
       });
+      renderKontakTembusan();
     }
-    async function isiNoWA(a) {
-      const nomor = window.prompt('No. WhatsApp ' + (a.nama || a.username) + ' (contoh 081234567890):', a.wa ? String(a.wa).replace(/^62/, '0') : '');
-      if (nomor === null) return;
+    let kontakTembusan = [];
+    function renderKontakTembusan() {
+      const grid = document.getElementById('grid-tembusan');
+      grid.innerHTML = '';
+      kontakTembusan.forEach(k => {
+        const kunci = k.nama + '|' + k.wa;
+        const label = document.createElement('label');
+        label.className = 'flex items-center gap-2.5 py-2 px-1 text-xs cursor-pointer';
+        label.innerHTML = '<input type="checkbox" class="w-4 h-4 shrink-0"><span class="min-w-0"><span class="block font-bold truncate">' + escapeHtml(k.nama) + '</span><span class="block truncate text-slate-500">' + escapeHtml(k.wa.replace(/^62/, '0')) + '</span></span>';
+        const cek = label.querySelector('input');
+        cek.checked = pilihanKirim.tembusan.has(kunci);
+        cek.onchange = () => { pilihanKirim.tembusan[cek.checked ? 'add' : 'delete'](kunci); renderKontakTembusan(); };
+        grid.appendChild(label);
+      });
+      document.getElementById('ringkas-tembusan').textContent = [...pilihanKirim.tembusan].map(t => t.split('|')[0]).join(', ') || 'Pilih kontak';
+      saringAkun('tembusan');
+    }
+    async function tambahKontakTembusan() {
+      const nama = document.getElementById('kontak-nama');
+      const wa = document.getElementById('kontak-wa');
+      const tombol = document.getElementById('kontak-simpan');
+      tombol.disabled = true;
       try {
-        const r = await callAppsScript('simpanNoWA', a.username, nomor);
-        if (!r || r.status !== 'success') return showToast((r && r.message) || 'Nomor belum tersimpan.');
-        await muatAkunPengguna();
-        showToast('Nomor WhatsApp disimpan.');
-      } catch (e) { showToast('Nomor belum tersimpan: ' + (e.message || e)); }
+        const r = await callAppsScript('simpanKontakTembusan', nama.value, wa.value);
+        if (!r || r.status !== 'success') return showToast((r && r.message) || 'Kontak belum tersimpan.');
+        kontakTembusan = kontakTembusan.filter(k => k.wa !== r.wa).concat({ nama: r.nama, wa: r.wa })
+          .sort((x, y) => x.nama.localeCompare(y.nama));
+        pilihanKirim.tembusan.forEach(t => { if (t.endsWith('|' + r.wa)) pilihanKirim.tembusan.delete(t); });
+        pilihanKirim.tembusan.add(r.nama + '|' + r.wa);
+        nama.value = wa.value = '';
+        document.getElementById('cari-tembusan').value = '';
+        renderKontakTembusan();
+        showToast('Kontak disimpan dan dipilih.');
+      } catch (e) { showToast('Kontak belum tersimpan: ' + (e.message || e)); }
+      finally { tombol.disabled = false; }
     }
     function saringAkun(jenis) {
       const kata = document.getElementById('cari-' + jenis).value.trim().toLowerCase();
@@ -4285,7 +4311,7 @@
         lampiranDataUrl: uploadedFileMeta.dataUrl || '',
         status: jenis === 'Masuk' ? 'Menunggu Disposisi' : 'Terkirim',
         inputBy: actor,
-        akunPengguna: isMasuk ? [...pilihanKirim.pengirim].join(';') : [...pilihanKirim.kirim, ...pilihanKirim.tembusan].join(';'),
+        akunPengguna: isMasuk ? [...pilihanKirim.pengirim].join(';') : [...pilihanKirim.kirim].join(';'),
         tembusan: isMasuk ? '' : [...pilihanKirim.tembusan].join(';'),
         catatanKirim: isMasuk ? '' : document.getElementById('input-catatan-kirim').value.trim()
       };
@@ -9756,13 +9782,42 @@ Silakan ketik atau susun isi surat bebas Anda di area ini. Kop resmi Universitas
     try {
       const r = await callAppsScript('tautanTembusan', id);
       if (r.status !== 'success') return showToast(r.message);
-      const pesan = nama => encodeURIComponent('Yth. ' + nama + ',\nTembusan surat Universitas Jabal Ghafur\nNomor: ' + r.nomor + '\nPerihal: ' + r.perihal + '\n\nLihat surat (tanpa login):\n' + r.url);
+      // Di Vercel tautan membuka aplikasi; dari Apps Script memakai halaman server
+      const url = /googleusercontent\.com$/.test(location.hostname) ? r.url : location.origin + '/' + r.query;
+      const pesan = nama => encodeURIComponent('Yth. ' + nama + ',\nTembusan surat Universitas Jabal Ghafur\nNomor: ' + r.nomor + '\nPerihal: ' + r.perihal + '\n\nLihat surat (tanpa login):\n' + url);
       modal('<strong>Kirim Tembusan via WhatsApp</strong>' + r.penerima.map(p =>
         '<div style="margin-top:10px;font-size:13px"><b>' + escapeHtml(p.nama) + '</b><br>' +
         (p.wa ? escapeHtml(String(p.wa).replace(/^62/, '0')) : 'No. WA belum diisi (pilih kontak di WhatsApp)') +
         '<br><a class="x-link" target="_blank" rel="noopener" href="https://wa.me/' + String(p.wa || '').replace(/\D/g, '') + '?text=' + pesan(p.nama) + '">Kirim WA</a></div>').join(''));
     } catch (e) { gagal(e); }
   };
+  // Tautan tembusan (?surat=..&k=..): hanya lihat, baca, dan unduh surat tanpa login
+  (async () => {
+    const q = new URLSearchParams(location.search);
+    if (!q.get('surat') || !q.get('k')) return;
+    const layar = document.createElement('div');
+    layar.id = 'lihat-bebas';
+    document.head.insertAdjacentHTML('beforeend', '<style>@media print{body > *:not(#lihat-bebas){display:none!important}#lihat-bebas{display:block!important;position:static!important;overflow:visible!important}#lihat-bebas button,#lihat-bebas a{display:none!important}}</style>');
+    layar.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#f8fafc;overflow:auto;padding:20px;color:#0f172a';
+    const tulis = isi => { layar.innerHTML = '<div style="max-width:720px;margin:0 auto;overflow-wrap:anywhere"><h2 style="font-size:18px;font-weight:800">Tembusan Surat<br><small style="font-weight:400;color:#64748b">Universitas Jabal Ghafur</small></h2>' + isi + '</div>'; };
+    tulis('<p style="margin-top:16px">Memuat surat...</p>');
+    document.body.appendChild(layar);
+    const tombol = 'display:inline-block;margin:8px 8px 0 0;padding:12px 18px;border-radius:12px;background:#1d4ed8;color:#fff;font-weight:700;border:0';
+    try {
+      const r = await srv('lihatSuratBebas', q.get('surat'), q.get('k'));
+      if (r.status !== 'success') return tulis('<p style="margin-top:16px">' + escapeHtml(r.message) + '</p>');
+      tulis(r.baris.map(x => '<p style="margin-top:12px"><small style="color:#64748b">' + x[0] + '</small><br><b>' + escapeHtml(x[1]) + '</b></p>').join('') +
+        '<p style="margin-top:12px;white-space:pre-wrap">' + escapeHtml(r.isi) + '</p>' +
+        r.berkas.map(f => {
+          const id = encodeURIComponent(f.id);
+          return f.id
+            ? '<iframe title="Berkas surat" src="https://drive.google.com/file/d/' + id + '/preview" style="width:100%;height:70vh;margin-top:16px;border:1px solid #cbd5e1;border-radius:12px"></iframe>' +
+              '<a style="' + tombol + '" target="_blank" rel="noopener" href="https://drive.google.com/uc?export=download&id=' + id + '">Unduh berkas</a>'
+            : '<a style="' + tombol + '" target="_blank" rel="noopener" href="' + escapeHtml(f.url) + '">Buka berkas</a>';
+        }).join('') +
+        (r.berkas.length ? '' : '<button type="button" style="' + tombol + '" onclick="window.print()">Cetak / simpan PDF</button>'));
+    } catch (e) { tulis('<p style="margin-top:16px">Surat gagal dimuat. Periksa koneksi lalu muat ulang halaman.</p>'); }
+  })();
   function tombolLampiran() {
     document.querySelectorAll('#internal-app-layout button[onclick^="openPreviewModal(\'"]:not([data-x])').forEach(b => {
       b.dataset.x = 1;
@@ -10012,7 +10067,7 @@ google.script.run.withSuccessHandler(function (r) {
     const sudahTerpasang = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true || baca(localStorage, KUNCI_PASANG);
     // Tampil setiap kali link dibuka/di-refresh selama belum dipasang.
     // Di link Apps Script aplikasi tidak bisa dipasang, jadi tidak ditampilkan.
-    modal.hidden = !!(sudahTerpasang || diabaikan || /googleusercontent\.com$/.test(location.hostname));
+    modal.hidden = !!(sudahTerpasang || diabaikan || new URLSearchParams(location.search).has('surat') || /googleusercontent\.com$/.test(location.hostname));
   }
 
   const android = /android/i.test(navigator.userAgent);
